@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Sikki | Gastro Bar — Menú & Pedidos en Línea</title>
+  
+  <!-- Favicon / App Icon -->
+  <link rel="icon" type="image/png" href="assets/logo.png">
+  <link rel="apple-touch-icon" href="assets/logo.png">
+  <meta name="theme-color" content="#160503">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Playfair+Display:ital,wght@0,700;1,700&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #120402;
+      color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    
+    .font-brand {
+      font-family: 'Playfair Display', serif;
+    }
+
+    /* Custom Scrollbar */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    .category-chip.active {
+      background: linear-gradient(135deg, #742622, #521815) !important;
+      color: #ffffff !important;
+      border-color: #FFA841 !important;
+      box-shadow: 0 4px 15px rgba(255, 168, 65, 0.25);
+    }
+
+    .category-chip.active i {
+      color: #FFA841 !important;
+    }
+
+    .dish-card {
+      background: #1f0a07;
+      border: 1px solid rgba(116, 38, 34, 0.4);
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .dish-card:active {
+      transform: scale(0.98);
+      border-color: #FFA841;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 15px rgba(255, 168, 65, 0.2); }
+      50% { box-shadow: 0 0 25px rgba(255, 168, 65, 0.45); }
+    }
+    .glow-cart {
+      animation: pulseGlow 2.5s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col pb-28 select-none">
+
+  <!-- ============================================== -->
+  <!-- 🌟 BRAND HEADER & HERO -->
+  <!-- ============================================== -->
+  <header class="bg-gradient-to-b from-[#230905] to-[#160503] border-b border-[#742622]/40 pt-5 pb-4 px-4 sticky top-0 z-40 shadow-lg">
+    <div class="max-w-xl mx-auto flex items-center justify-between gap-3">
+      
+      <div class="flex items-center gap-3">
+        <div class="relative">
+          <img src="assets/logo.png" alt="Sikki Logo" class="w-12 h-12 object-contain drop-shadow-md">
+        </div>
+        <div>
+          <h1 class="text-lg font-black tracking-tight text-white flex items-center gap-1.5 leading-none">
+            Sikki <span class="text-xs text-[#FFA841] font-bold px-1.5 py-0.5 bg-[#FFA841]/10 rounded border border-[#FFA841]/30">Gastro Bar</span>
+          </h1>
+          <p class="text-[11px] text-[#FFA841] font-medium italic mt-1 leading-tight">
+            "Nacidos del fuego, hechos para el antojo."
+          </p>
+        </div>
+      </div>
+
+      <!-- Table Badge if scanned via Table QR -->
+      <div id="table-header-pill" class="hidden shrink-0">
+        <span class="px-2.5 py-1 bg-[#FFA841] text-[#230905] font-black text-xs rounded-xl shadow-md flex items-center gap-1">
+          <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> <span id="table-number-label">Mesa 1</span>
+        </span>
+      </div>
+
+    </div>
+
+    <!-- Search Bar -->
+    <div class="max-w-xl mx-auto mt-3">
+      <div class="relative">
+        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+        <input type="text" id="menu-search-input" placeholder="Buscar plato, trago o antojo..." class="w-full pl-10 pr-4 py-2.5 bg-[#140402] border border-[#742622]/50 rounded-2xl text-xs font-semibold text-white placeholder-slate-400 focus:outline-none focus:border-[#FFA841] transition">
+      </div>
+    </div>
+
+    <!-- Category Filter Chips (Horizontal Slider) -->
+    <div class="max-w-xl mx-auto mt-3">
+      <div id="category-chips-container" class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+        <!-- Injected via JavaScript -->
+      </div>
+    </div>
+  </header>
+
+  <!-- ============================================== -->
+  <!-- 🥩 DISHES & MENU SECTION -->
+  <!-- ============================================== -->
+  <main class="max-w-xl mx-auto w-full px-4 pt-4 space-y-6 flex-1">
+    
+    <!-- Delivery Time Notice Banner -->
+    <div class="p-3 bg-[#240c08] border border-[#742622]/50 rounded-2xl flex items-center justify-between text-xs">
+      <div class="flex items-center gap-2 text-slate-300">
+        <i data-lucide="clock" class="w-4 h-4 text-[#FFA841] shrink-0"></i>
+        <span>Horario: <strong>5:30 PM - 11:30 PM</strong> • ⏱️ <strong>35 a 45 min</strong></span>
+      </div>
+      <span class="text-[11px] font-bold text-[#FFA841] px-2 py-0.5 bg-[#FFA841]/10 rounded-lg border border-[#FFA841]/20">
+        🔥 Brasa Activa
+      </span>
+    </div>
+
+    <!-- Products Container -->
+    <div id="products-catalog-container" class="space-y-8">
+      <!-- Injected via JavaScript -->
+    </div>
+
+  </main>
+
+  <!-- ============================================== -->
+  <!-- 🛒 FLOATING BOTTOM CART BAR -->
+  <!-- ============================================== -->
+  <div id="floating-cart-bar" class="fixed bottom-4 left-4 right-4 max-w-xl mx-auto z-40 hidden">
+    <button onclick="window.customerMenu.openCartModal()" class="w-full p-3.5 bg-gradient-to-r from-[#742622] via-[#8c2e29] to-[#742622] text-white rounded-2xl shadow-2xl border border-[#FFA841]/40 flex items-center justify-between glow-cart active:scale-[0.99] transition">
+      
+      <div class="flex items-center gap-3">
+        <span class="w-8 h-8 rounded-xl bg-[#FFA841] text-[#230905] font-black text-sm flex items-center justify-center shadow" id="cart-total-badge">
+          0
+        </span>
+        <div class="text-left">
+          <span class="text-[11px] text-[#FFA841] font-bold uppercase tracking-wider block leading-none">Mi Carrito</span>
+          <span class="text-sm font-black text-white" id="cart-total-price">$ 0 COP</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 font-bold text-xs bg-[#FFA841] text-[#230905] px-3.5 py-1.5 rounded-xl shadow">
+        <span>Ver Pedido</span>
+        <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+      </div>
+    </button>
+  </div>
+
+  <!-- ============================================== -->
+  <!-- 📋 CART & CHECKOUT MODAL -->
+  <!-- ============================================== -->
+  <div id="cart-modal" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm hidden">
+    <div class="bg-[#1c0806] border border-[#742622] rounded-t-3xl sm:rounded-3xl max-w-md w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+      
+      <!-- Modal Header -->
+      <div class="p-4 bg-gradient-to-r from-[#230905] to-[#3a110d] border-b border-[#742622]/60 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <i data-lucide="shopping-bag" class="w-5 h-5 text-[#FFA841]"></i>
+          <h3 class="text-base font-black text-white">Tu Pedido Sikki</h3>
+        </div>
+        <button onclick="window.customerMenu.closeCartModal()" class="p-1 text-slate-400 hover:text-white rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Modal Body (Cart Items + Order Details) -->
+      <div class="p-4 overflow-y-auto space-y-4 flex-1">
+        
+        <!-- Cart Items List -->
+        <div id="cart-items-list" class="space-y-2.5">
+          <!-- Injected via JavaScript -->
+        </div>
+
+        <!-- Order Type Selector -->
+        <div class="pt-3 border-t border-[#742622]/40 space-y-2">
+          <label class="block text-xs font-bold uppercase tracking-wider text-[#FFA841]">¿Cómo deseas recibir tu pedido?</label>
+          
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="window.customerMenu.setOrderType('domicilio')" id="btn-type-domicilio" class="p-2.5 rounded-xl border text-center text-xs font-black transition flex flex-col items-center gap-1 border-[#FFA841] bg-[#742622] text-white">
+              <i data-lucide="bike" class="w-4 h-4 text-[#FFA841]"></i>
+              <span>Domicilio</span>
+            </button>
+            
+            <button type="button" onclick="window.customerMenu.setOrderType('llevar')" id="btn-type-llevar" class="p-2.5 rounded-xl border text-center text-xs font-bold transition flex flex-col items-center gap-1 border-[#742622]/40 bg-[#160503] text-slate-300">
+              <i data-lucide="package" class="w-4 h-4 text-slate-400"></i>
+              <span>Para Llevar</span>
+            </button>
+
+            <button type="button" onclick="window.customerMenu.setOrderType('mesa')" id="btn-type-mesa" class="p-2.5 rounded-xl border text-center text-xs font-bold transition flex flex-col items-center gap-1 border-[#742622]/40 bg-[#160503] text-slate-300">
+              <i data-lucide="utensils" class="w-4 h-4 text-slate-400"></i>
+              <span>En Mesa</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Form Fields based on Type -->
+        <div class="space-y-3 pt-2">
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Tu Nombre Completo *</label>
+            <input type="text" id="order-customer-name" required placeholder="Ej: Andrea Gómez" class="w-full px-3 py-2 bg-[#120402] border border-[#742622]/60 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-[#FFA841]">
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Número de WhatsApp *</label>
+            <input type="tel" id="order-customer-phone" required placeholder="Ej: 300 123 4567" class="w-full px-3 py-2 bg-[#120402] border border-[#742622]/60 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-[#FFA841]">
+          </div>
+
+          <!-- Domicilio Specific Fields -->
+          <div id="domicilio-fields" class="space-y-3">
+            <div>
+              <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Dirección de Entrega *</label>
+              <input type="text" id="order-customer-address" placeholder="Ej: Calle 15 # 22-30, Apto 301" class="w-full px-3 py-2 bg-[#120402] border border-[#742622]/60 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-[#FFA841]">
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Barrio & Punto de Referencia</label>
+              <input type="text" id="order-customer-ref" placeholder="Ej: Barrio Boston, frente al parque" class="w-full px-3 py-2 bg-[#120402] border border-[#742622]/60 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-[#FFA841]">
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Método de Pago</label>
+              <select id="order-payment-method" onchange="window.customerMenu.handlePaymentMethodChange()" class="w-full px-3 py-2 bg-[#120402] border border-[#742622]/60 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-[#FFA841]">
+                <option value="Efectivo">💵 Efectivo (Contra Entrega)</option>
+                <option value="Transferencia Nequi">📱 Transferencia Nequi</option>
+                <option value="Transferencia Daviplata">📱 Transferencia Daviplata</option>
+                <option value="Datafono">💳 Datáfono / Tarjeta</option>
+              </select>
+            </div>
+
+            <div id="cash-change-box">
+              <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">¿Con cuánto efectivo pagarás? (Para llevarte el cambio exacto)</label>
+              <input type="number" id="order-payment-with" placeholder="Ej: 50000" class="w-full px-3 py-2 bg-[#120402] border border-[#742622]/60 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-[#FFA841]">
+            </div>
+
+            <!-- Transfer Details Box -->
+            <div id="transfer-info-box" class="hidden p-3.5 bg-[#250d0a] border border-[#742622] rounded-2xl space-y-2 text-xs">
+              <div class="flex items-center justify-between pb-1.5 border-b border-[#742622]/60">
+                <span class="font-black text-[#FFA841] flex items-center gap-1.5">
+                  <i data-lucide="smartphone" class="w-4 h-4 text-[#FFA841]"></i> Cuenta para Transferir:
+                </span>
+                <button type="button" onclick="window.customerMenu.copyTransferPhone()" class="text-[10px] font-black text-[#230905] bg-[#FFA841] hover:bg-[#ff9a24] px-2 py-0.5 rounded-lg shadow active:scale-95 transition">
+                  Copiar Número
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between">
+                <div>
+                  <span id="transfer-account-label" class="text-[10px] uppercase font-bold text-slate-400 block">Número Nequi</span>
+                  <span id="transfer-account-phone" class="text-sm font-black font-mono text-white">300 123 4567</span>
+                </div>
+                <div class="text-right">
+                  <span class="text-[10px] uppercase font-bold text-slate-400 block">Titular</span>
+                  <span id="transfer-account-name" class="text-xs font-bold text-slate-200">Sikki Gastro Bar</span>
+                </div>
+              </div>
+
+              <div id="transfer-qr-container" class="hidden pt-2 border-t border-[#742622]/40 flex items-center gap-2.5">
+                <img id="transfer-qr-img" src="" alt="QR" class="w-14 h-14 object-contain rounded-lg bg-white p-1 shrink-0">
+                <p class="text-[10px] text-slate-300">Escanea o haz captura a este código QR para transferir desde tu app bancaria.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mesa Specific Fields -->
+          <div id="mesa-fields" class="hidden space-y-3">
+            <div>
+              <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Selecciona tu Mesa / Barra *</label>
+              <select id="order-table-select" class="w-full px-3 py-2 bg-[#120402] border border-[#742622]/60 rounded-xl text-xs font-bold text-[#FFA841] focus:outline-none focus:border-[#FFA841]">
+                <option value="Mesa 1">🍽️ Mesa 1 (Salón)</option>
+                <option value="Mesa 2">🍽️ Mesa 2 (Salón)</option>
+                <option value="Mesa 3">🍽️ Mesa 3 (Salón)</option>
+                <option value="Mesa 4">🍽️ Mesa 4 (Salón)</option>
+                <option value="Mesa 5">🍽️ Mesa 5 (Salón)</option>
+                <option value="Mesa 6">🍽️ Mesa 6 (Salón)</option>
+                <option value="Barra 1">🍸 Barra 1 (Puesto)</option>
+                <option value="Barra 2">🍸 Barra 2 (Puesto)</option>
+                <option value="Barra 3">🍸 Barra 3 (Puesto)</option>
+                <option value="Barra 4">🍸 Barra 4 (Puesto)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- General Order Notes -->
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Observación General para Cocina / Barra</label>
+            <input type="text" id="order-general-notes" placeholder="Ej: Sin cubiertos, salsa aparte..." class="w-full px-3 py-2 bg-[#120402] border border-[#742622]/60 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-[#FFA841]">
+          </div>
+
+        </div>
+
+        <!-- Order Summary Breakdown -->
+        <div class="pt-3 border-t border-[#742622]/40 space-y-1.5 text-xs">
+          <div class="flex justify-between text-slate-400">
+            <span>Subtotal de Platos:</span>
+            <span id="summary-subtotal" class="font-bold text-white">$ 0</span>
+          </div>
+          <div id="summary-delivery-fee-row" class="flex justify-between text-slate-400">
+            <span>Costo de Domicilio:</span>
+            <span class="font-bold text-[#FFA841]">$ 5.000</span>
+          </div>
+          <div class="flex justify-between text-sm font-black text-white pt-2 border-t border-[#742622]/30">
+            <span>Total a Pagar:</span>
+            <span id="summary-total" class="text-[#FFA841]">$ 0 COP</span>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Modal Footer (Send to WhatsApp) -->
+      <div class="p-4 bg-[#140402] border-t border-[#742622]/60 shrink-0">
+        <button type="button" onclick="window.customerMenu.submitOrder()" class="w-full py-3.5 bg-[#25D366] hover:bg-[#20bd5a] text-white font-black rounded-2xl shadow-lg transition flex items-center justify-center gap-2 text-sm active:scale-[0.99]">
+          <i data-lucide="message-circle" class="w-5 h-5"></i>
+          <span>Enviar Pedido por WhatsApp</span>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Database & Menu Scripts -->
+  <script src="js/db.js?v=20260831_menu_v2"></script>
+  
+  <script>
+    class CustomerMenuApp {
+      constructor() {
+        this.cart = [];
+        this.activeCategory = 'all';
+        this.orderType = 'domicilio';
+        this.deliveryFee = 5000;
+        this.selectedTable = null;
+      }
+
+      init() {
+        this.checkQueryParams();
+        this.renderCategories();
+        this.renderProducts();
+        this.bindSearch();
+        lucide.createIcons();
+      }
+
+      checkQueryParams() {
+        const params = new URLSearchParams(window.location.search);
+        const mesa = params.get('mesa') || params.get('table');
+        const barra = params.get('barra') || params.get('bar');
+
+        if (mesa) {
+          this.selectedTable = `Mesa ${mesa}`;
+          this.setOrderType('mesa');
+          const pill = document.getElementById('table-header-pill');
+          const label = document.getElementById('table-number-label');
+          if (pill && label) {
+            label.innerText = `Mesa ${mesa}`;
+            pill.classList.remove('hidden');
+          }
+        } else if (barra) {
+          this.selectedTable = `Barra ${barra}`;
+          this.setOrderType('mesa');
+          const pill = document.getElementById('table-header-pill');
+          const label = document.getElementById('table-number-label');
+          if (pill && label) {
+            label.innerText = `Barra ${barra}`;
+            pill.classList.remove('hidden');
+          }
+        }
+      }
+
+      renderCategories() {
+        const container = document.getElementById('category-chips-container');
+        if (!container) return;
+
+        const categories = window.db.getCategories();
+        let html = `
+          <button onclick="window.customerMenu.filterCategory('all')" class="category-chip ${this.activeCategory === 'all' ? 'active' : ''} px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap bg-[#1f0a07] border border-[#742622]/50 text-slate-300 flex items-center gap-1.5 transition shrink-0">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#FFA841]"></i>
+            <span>Todos</span>
+          </button>
+        `;
+
+        categories.forEach(cat => {
+          const isActive = this.activeCategory === cat.id;
+          html += `
+            <button onclick="window.customerMenu.filterCategory('${cat.id}')" class="category-chip ${isActive ? 'active' : ''} px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap bg-[#1f0a07] border border-[#742622]/50 text-slate-300 flex items-center gap-1.5 transition shrink-0">
+              <i data-lucide="${cat.icon || 'flame'}" class="w-3.5 h-3.5 text-[#FFA841]"></i>
+              <span>${cat.name}</span>
+            </button>
+          `;
+        });
+
+        container.innerHTML = html;
+        lucide.createIcons();
+      }
+
+      filterCategory(catId) {
+        this.activeCategory = catId;
+        this.renderCategories();
+        this.renderProducts();
+      }
+
+      bindSearch() {
+        const searchInput = document.getElementById('menu-search-input');
+        if (searchInput) {
+          searchInput.addEventListener('input', () => {
+            this.renderProducts();
+          });
+        }
+      }
+
+      renderProducts() {
+        const container = document.getElementById('products-catalog-container');
+        if (!container) return;
+
+        const searchQuery = (document.getElementById('menu-search-input')?.value || '').toLowerCase().trim();
+        const categories = window.db.getCategories();
+        let products = window.db.getProducts().filter(p => p.active !== false);
+
+        if (searchQuery) {
+          products = products.filter(p => 
+            p.name.toLowerCase().includes(searchQuery) || 
+            (p.description && p.description.toLowerCase().includes(searchQuery))
+          );
+        }
+
+        if (products.length === 0) {
+          container.innerHTML = `
+            <div class="p-8 text-center text-slate-400 bg-[#1f0a07] rounded-3xl border border-[#742622]/40 space-y-2">
+              <i data-lucide="search-x" class="w-8 h-8 mx-auto text-[#FFA841]"></i>
+              <p class="text-xs font-bold text-white">No encontramos platos con "${searchQuery}"</p>
+              <p class="text-[11px] text-slate-500">Prueba buscando por otra palabra o categoría.</p>
+            </div>
+          `;
+          lucide.createIcons();
+          return;
+        }
+
+        let html = '';
+
+        categories.forEach(cat => {
+          if (this.activeCategory !== 'all' && this.activeCategory !== cat.id) {
+            return;
+          }
+
+          const catProducts = products.filter(p => p.categoryId === cat.id);
+          if (catProducts.length === 0) return;
+
+          html += `
+            <div class="space-y-3">
+              <div class="border-b border-[#742622]/40 pb-1.5 flex items-baseline justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="p-1 rounded-lg bg-[#FFA841]/20 text-[#FFA841]">
+                    <i data-lucide="${cat.icon || 'flame'}" class="w-4 h-4"></i>
+                  </span>
+                  <div>
+                    <h2 class="text-sm font-black uppercase text-white tracking-wider">${cat.name}</h2>
+                    ${cat.subtitle ? `<p class="text-[10px] text-[#FFA841] italic font-semibold">${cat.subtitle}</p>` : ''}
+                  </div>
+                </div>
+                <span class="text-[11px] text-slate-400 font-mono">(${catProducts.length})</span>
+              </div>
+
+              <div class="grid grid-cols-1 gap-3">
+                ${catProducts.map(p => {
+                  const cartItem = this.cart.find(item => item.id === p.id);
+                  const qtyInCart = cartItem ? cartItem.quantity : 0;
+
+                  return `
+                    <div class="dish-card rounded-2xl p-3.5 flex gap-3.5 relative overflow-hidden">
+                      
+                      <!-- Product Image / Icon -->
+                      <div class="w-20 h-20 rounded-xl bg-[#140402] border border-[#742622]/40 overflow-hidden shrink-0 relative">
+                        <img src="${p.image || 'assets/logo.png'}" alt="${p.name}" class="w-full h-full object-cover" onerror="this.src='assets/logo.png'">
+                        ${qtyInCart > 0 ? `
+                          <span class="absolute top-1 right-1 w-5 h-5 bg-[#FFA841] text-[#230905] font-black text-[10px] rounded-full flex items-center justify-center shadow">
+                            ${qtyInCart}
+                          </span>
+                        ` : ''}
+                      </div>
+
+                      <!-- Details -->
+                      <div class="flex-1 min-w-0 flex flex-col justify-between">
+                        <div>
+                          <h3 class="text-xs font-black text-white leading-tight">${p.name}</h3>
+                          <p class="text-[11px] text-slate-300 line-clamp-2 mt-1 leading-snug font-medium">
+                            ${p.description || 'Preparado a la brasa viva con el sazón oficial de Sikki Gastro Bar.'}
+                          </p>
+                        </div>
+
+                        <div class="flex items-center justify-between mt-2 pt-1 border-t border-[#742622]/30">
+                          <span class="text-xs font-black text-[#FFA841]">
+                            $ ${Number(p.price).toLocaleString('es-CO')}
+                          </span>
+
+                          <button onclick="window.customerMenu.addToCart('${p.id}')" class="px-3 py-1.5 bg-[#FFA841] hover:bg-[#ff9a24] text-[#230905] font-black text-[11px] rounded-xl flex items-center gap-1 shadow transition active:scale-95">
+                            <i data-lucide="plus" class="w-3.5 h-3.5 text-[#230905]"></i>
+                            <span>Agregar</span>
+                          </button>
+                        </div>
+                      </div>
+
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        });
+
+        container.innerHTML = html;
+        lucide.createIcons();
+      }
+
+      addToCart(productId) {
+        const product = window.db.getProducts().find(p => p.id === productId);
+        if (!product) return;
+
+        const existing = this.cart.find(item => item.id === productId);
+        if (existing) {
+          existing.quantity += 1;
+        } else {
+          this.cart.push({
+            id: product.id,
+            name: product.name,
+            price: Number(product.price),
+            quantity: 1,
+            notes: ''
+          });
+        }
+
+        this.updateCartUI();
+        this.renderProducts();
+      }
+
+      updateQuantity(productId, delta) {
+        const item = this.cart.find(i => i.id === productId);
+        if (!item) return;
+
+        item.quantity += delta;
+        if (item.quantity <= 0) {
+          this.cart = this.cart.filter(i => i.id !== productId);
+        }
+
+        this.updateCartUI();
+        this.renderProducts();
+        this.renderCartModalItems();
+      }
+
+      updateItemNotes(productId, notes) {
+        const item = this.cart.find(i => i.id === productId);
+        if (item) {
+          item.notes = notes;
+        }
+      }
+
+      updateCartUI() {
+        const bar = document.getElementById('floating-cart-bar');
+        const badge = document.getElementById('cart-total-badge');
+        const priceLabel = document.getElementById('cart-total-price');
+
+        const totalItems = this.cart.reduce((sum, i) => sum + i.quantity, 0);
+        const subtotal = this.cart.reduce((sum, i) => sum + (i.price * i.quantity), 0);
+
+        if (totalItems > 0) {
+          if (bar) bar.classList.remove('hidden');
+          if (badge) badge.innerText = totalItems;
+          if (priceLabel) priceLabel.innerText = `$ ${subtotal.toLocaleString('es-CO')} COP`;
+        } else {
+          if (bar) bar.classList.add('hidden');
+        }
+      }
+
+      openCartModal() {
+        if (this.cart.length === 0) return;
+        const modal = document.getElementById('cart-modal');
+        if (modal) {
+          modal.classList.remove('hidden');
+          this.renderCartModalItems();
+        }
+      }
+
+      closeCartModal() {
+        const modal = document.getElementById('cart-modal');
+        if (modal) modal.classList.add('hidden');
+      }
+
+      setOrderType(type) {
+        this.orderType = type;
+        
+        const btnDom = document.getElementById('btn-type-domicilio');
+        const btnLle = document.getElementById('btn-type-llevar');
+        const btnMes = document.getElementById('btn-type-mesa');
+
+        const domFields = document.getElementById('domicilio-fields');
+        const mesaFields = document.getElementById('mesa-fields');
+        const feeRow = document.getElementById('summary-delivery-fee-row');
+
+        // Reset classes
+        [btnDom, btnLle, btnMes].forEach(btn => {
+          if (btn) {
+            btn.className = 'p-2.5 rounded-xl border text-center text-xs font-bold transition flex flex-col items-center gap-1 border-[#742622]/40 bg-[#160503] text-slate-300';
+          }
+        });
+
+        if (type === 'domicilio') {
+          if (btnDom) btnDom.className = 'p-2.5 rounded-xl border text-center text-xs font-black transition flex flex-col items-center gap-1 border-[#FFA841] bg-[#742622] text-white';
+          if (domFields) domFields.classList.remove('hidden');
+          if (mesaFields) mesaFields.classList.add('hidden');
+          if (feeRow) feeRow.classList.remove('hidden');
+          this.deliveryFee = window.db ? (window.db.getSettings().deliveryFee || 5000) : 5000;
+        } else if (type === 'llevar') {
+          if (btnLle) btnLle.className = 'p-2.5 rounded-xl border text-center text-xs font-black transition flex flex-col items-center gap-1 border-[#FFA841] bg-[#742622] text-white';
+          if (domFields) domFields.classList.add('hidden');
+          if (mesaFields) mesaFields.classList.add('hidden');
+          if (feeRow) feeRow.classList.add('hidden');
+          this.deliveryFee = 0;
+        } else if (type === 'mesa') {
+          if (btnMes) btnMes.className = 'p-2.5 rounded-xl border text-center text-xs font-black transition flex flex-col items-center gap-1 border-[#FFA841] bg-[#742622] text-white';
+          if (domFields) domFields.classList.add('hidden');
+          if (mesaFields) mesaFields.classList.remove('hidden');
+          if (feeRow) feeRow.classList.add('hidden');
+          this.deliveryFee = 0;
+          if (this.selectedTable) {
+            const sel = document.getElementById('order-table-select');
+            if (sel) sel.value = this.selectedTable;
+          }
+        }
+
+        this.renderCartModalTotals();
+        lucide.createIcons();
+      }
+
+      handlePaymentMethodChange() {
+        const method = document.getElementById('order-payment-method')?.value || '';
+        const cashBox = document.getElementById('cash-change-box');
+        const transferBox = document.getElementById('transfer-info-box');
+        const settings = window.db.getSettings();
+
+        if (method === 'Efectivo') {
+          if (cashBox) cashBox.classList.remove('hidden');
+          if (transferBox) transferBox.classList.add('hidden');
+        } else if (method.includes('Transferencia')) {
+          if (cashBox) cashBox.classList.add('hidden');
+          if (transferBox) {
+            transferBox.classList.remove('hidden');
+
+            const isDaviplata = method.includes('Daviplata');
+            const labelEl = document.getElementById('transfer-account-label');
+            const phoneEl = document.getElementById('transfer-account-phone');
+            const nameEl = document.getElementById('transfer-account-name');
+            const qrContainer = document.getElementById('transfer-qr-container');
+            const qrImg = document.getElementById('transfer-qr-img');
+
+            if (labelEl) labelEl.innerText = isDaviplata ? 'Número Daviplata' : 'Número Nequi';
+            if (phoneEl) phoneEl.innerText = isDaviplata ? (settings.daviplataPhone || '300 123 4567') : (settings.nequiPhone || '300 123 4567');
+            if (nameEl) nameEl.innerText = isDaviplata ? (settings.daviplataName || 'Sikki Gastro Bar') : (settings.nequiName || 'Sikki Gastro Bar');
+
+            if (qrContainer && qrImg) {
+              if (settings.paymentQrImage) {
+                qrImg.src = settings.paymentQrImage;
+                qrContainer.classList.remove('hidden');
+              } else {
+                qrContainer.classList.add('hidden');
+              }
+            }
+          }
+        } else {
+          if (cashBox) cashBox.classList.add('hidden');
+          if (transferBox) transferBox.classList.add('hidden');
+        }
+      }
+
+      copyTransferPhone() {
+        const phoneEl = document.getElementById('transfer-account-phone');
+        const text = phoneEl ? phoneEl.innerText : '300 123 4567';
+        navigator.clipboard.writeText(text).then(() => {
+          alert(`¡Número copiado: ${text}! Pégalo en tu aplicación de Nequi o Daviplata.`);
+        }).catch(() => {
+          alert(`Número: ${text}`);
+        });
+      }
+
+      renderCartModalItems() {
+        const container = document.getElementById('cart-items-list');
+        if (!container) return;
+
+        if (this.cart.length === 0) {
+          this.closeCartModal();
+          return;
+        }
+
+        let html = '';
+        this.cart.forEach(item => {
+          html += `
+            <div class="p-3 bg-[#140402] border border-[#742622]/50 rounded-2xl space-y-2">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h4 class="text-xs font-bold text-white">${item.name}</h4>
+                  <span class="text-[11px] font-bold text-[#FFA841]">$ ${Number(item.price * item.quantity).toLocaleString('es-CO')}</span>
+                </div>
+
+                <div class="flex items-center gap-2 bg-[#1f0a07] border border-[#742622]/60 rounded-xl p-1">
+                  <button onclick="window.customerMenu.updateQuantity('${item.id}', -1)" class="w-6 h-6 rounded-lg bg-[#230905] text-[#FFA841] flex items-center justify-center font-bold text-xs hover:bg-[#742622]">
+                    -
+                  </button>
+                  <span class="text-xs font-black text-white px-1">${item.quantity}</span>
+                  <button onclick="window.customerMenu.updateQuantity('${item.id}', 1)" class="w-6 h-6 rounded-lg bg-[#742622] text-white flex items-center justify-center font-bold text-xs hover:bg-[#8c2e29]">
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <!-- Item Notes Input -->
+              <input type="text" value="${item.notes || ''}" onchange="window.customerMenu.updateItemNotes('${item.id}', this.value)" placeholder="Nota de cocina (Ej: Sin cebolla, término 3/4...)" class="w-full px-2.5 py-1.5 bg-[#1f0a07] border border-[#742622]/40 rounded-xl text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-[#FFA841]">
+            </div>
+          `;
+        });
+
+        container.innerHTML = html;
+        this.renderCartModalTotals();
+      }
+
+      renderCartModalTotals() {
+        const subtotal = this.cart.reduce((sum, i) => sum + (i.price * i.quantity), 0);
+        const total = subtotal + this.deliveryFee;
+
+        const subtotalEl = document.getElementById('summary-subtotal');
+        const totalEl = document.getElementById('summary-total');
+
+        if (subtotalEl) subtotalEl.innerText = `$ ${subtotal.toLocaleString('es-CO')}`;
+        if (totalEl) totalEl.innerText = `$ ${total.toLocaleString('es-CO')} COP`;
+      }
+
+      submitOrder() {
+        const name = document.getElementById('order-customer-name')?.value.trim();
+        const phone = document.getElementById('order-customer-phone')?.value.trim();
+        const generalNotes = document.getElementById('order-general-notes')?.value.trim();
+
+        if (!name || !phone) {
+          alert('Por favor escribe tu Nombre y Teléfono de WhatsApp para confirmar tu pedido.');
+          return;
+        }
+
+        let address = '';
+        let reference = '';
+        let paymentMethod = 'Efectivo';
+        let paymentWith = 0;
+        let changeNeeded = 0;
+        let tableLocation = '';
+
+        const subtotal = this.cart.reduce((sum, i) => sum + (i.price * i.quantity), 0);
+        const total = subtotal + this.deliveryFee;
+
+        if (this.orderType === 'domicilio') {
+          address = document.getElementById('order-customer-address')?.value.trim() || '';
+          reference = document.getElementById('order-customer-ref')?.value.trim() || '';
+          paymentMethod = document.getElementById('order-payment-method')?.value || 'Efectivo';
+          paymentWith = parseFloat(document.getElementById('order-payment-with')?.value) || 0;
+
+          if (!address) {
+            alert('Por favor escribe tu dirección de entrega.');
+            return;
+          }
+
+          if (paymentMethod === 'Efectivo' && paymentWith > 0) {
+            changeNeeded = Math.max(0, paymentWith - total);
+          }
+        } else if (this.orderType === 'mesa') {
+          tableLocation = document.getElementById('order-table-select')?.value || 'Mesa 1';
+          paymentMethod = 'En Mesa';
+        } else {
+          paymentMethod = 'Para Llevar';
+        }
+
+        // 1. Guardar en Base de Datos de Sikki automáticamente si es Domicilio/Para Llevar
+        try {
+          const newDelivery = {
+            id: 'del_' + Date.now(),
+            deliveryNumber: (this.orderType === 'domicilio' ? 'D-' : 'T-') + Math.floor(100 + Math.random() * 900),
+            type: this.orderType === 'domicilio' ? 'Delivery' : (this.orderType === 'llevar' ? 'Para Llevar' : 'Mesa'),
+            customerName: name,
+            customerPhone: phone,
+            address: address || tableLocation || 'Retira en Barra',
+            neighborhood: reference || 'Pedido Web',
+            reference: reference,
+            deliveryFee: this.deliveryFee,
+            paymentMethod: paymentMethod,
+            paymentWith: paymentWith,
+            changeNeeded: changeNeeded,
+            status: 'preparando',
+            createdAt: new Date().toISOString(),
+            dispatchedAt: null,
+            estimatedTime: window.db ? (window.db.getSettings().deliveryEstimatedTime || '35 a 45 min') : '35 a 45 min',
+            items: this.cart.map(i => ({
+              productId: i.id,
+              name: i.name,
+              price: i.price,
+              quantity: i.quantity,
+              subtotal: i.price * i.quantity,
+              notes: i.notes || ''
+            })),
+            subtotal: subtotal,
+            discount: 0,
+            total: total,
+            notes: generalNotes
+          };
+
+          const deliveries = window.db.getDeliveries();
+          deliveries.unshift(newDelivery);
+          window.db.saveDeliveries(deliveries);
+        } catch (e) {
+          console.warn('Auto-save order warning:', e);
+        }
+
+        // 2. Construir Mensaje de WhatsApp Limpio y Estructurado
+        const restaurantPhone = '573001234567'; // Reemplazar con el WhatsApp oficial de Sikki
+        const estTimeStr = window.db ? (window.db.getSettings().deliveryEstimatedTime || '35 a 45 min') : '35 a 45 min';
+
+        let msg = `🔥 *NUEVO PEDIDO - SIKKI GASTRO BAR* 🔥\n\n`;
+        msg += `📋 *Tipo de Pedido*: ${this.orderType === 'domicilio' ? '🛵 Domicilio' : (this.orderType === 'llevar' ? '🛍️ Para Llevar' : '🍽️ ' + tableLocation)}\n`;
+        msg += `⏱️ *Tiempo Estimado de Entrega*: ${estTimeStr}\n`;
+        msg += `👤 *Cliente*: ${name}\n`;
+        msg += `📞 *Teléfono*: ${phone}\n`;
+
+        if (this.orderType === 'domicilio') {
+          msg += `📍 *Dirección*: ${address}\n`;
+          if (reference) msg += `🏢 *Referencia/Barrio*: ${reference}\n`;
+        }
+
+        msg += `\n🛒 *DETALLE DEL PEDIDO*:\n`;
+        this.cart.forEach(item => {
+          msg += `• ${item.quantity}x ${item.name} ($ ${(item.price * item.quantity).toLocaleString('es-CO')})\n`;
+          if (item.notes) {
+            msg += `  ↳ _Nota: ${item.notes}_\n`;
+          }
+        });
+
+        msg += `\n💵 *Subtotal*: $ ${subtotal.toLocaleString('es-CO')}\n`;
+        if (this.deliveryFee > 0) {
+          msg += `🛵 *Domicilio*: $ ${this.deliveryFee.toLocaleString('es-CO')}\n`;
+        }
+        msg += `💰 *TOTAL A PAGAR*: $ ${total.toLocaleString('es-CO')} COP\n`;
+
+        if (this.orderType === 'domicilio') {
+          msg += `💳 *Método de Pago*: ${paymentMethod}\n`;
+          if (paymentMethod === 'Efectivo' && paymentWith > 0) {
+            msg += `💵 *Paga con*: $ ${paymentWith.toLocaleString('es-CO')} (Cambio: $ ${changeNeeded.toLocaleString('es-CO')})\n`;
+          }
+        }
+
+        if (generalNotes) {
+          msg += `\n📝 *Observación*: ${generalNotes}\n`;
+        }
+
+        msg += `\n¡Muchas gracias por elegir a Sikki Gastro Bar! 🔥`;
+
+        const encodedMsg = encodeURIComponent(msg);
+        const waUrl = `https://wa.me/${restaurantPhone}?text=${encodedMsg}`;
+
+        // Reset cart and open WhatsApp
+        this.cart = [];
+        this.updateCartUI();
+        this.closeCartModal();
+        this.renderProducts();
+
+        window.open(waUrl, '_blank');
+      }
+    }
+
+    // Initialize Menu
+    window.customerMenu = new CustomerMenuApp();
+    document.addEventListener('DOMContentLoaded', () => {
+      window.customerMenu.init();
+    });
+  </script>
+</body>
+</html>

@@ -44,7 +44,7 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
   <!-- Custom CSS Styles with Cache Buster -->
-  <link rel="stylesheet" href="css/styles.css?v=20261105_opacity30_v14">
+  <link rel="stylesheet" href="css/styles.css?v=20261105_mobile_clean_v15">
 </head>
 <body class="bg-[#230905] text-slate-800 antialiased min-h-screen flex flex-col font-sans">
 
@@ -250,9 +250,14 @@
               <span class="current-user-role px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#FFA841]/20 text-[#FFA841]">Admin</span>
             </div>
           </div>
-          <button onclick="window.app.logout()" class="user-logout-btn p-1.5 text-slate-400 hover:text-[#FFA841] hover:bg-[#742622]/50 rounded-lg transition" title="Cerrar Sesión">
-            <i data-lucide="log-out" class="w-4 h-4"></i>
-          </button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="window.app.toggleTheme()" class="user-theme-btn p-1.5 text-slate-400 hover:text-[#FFA841] hover:bg-[#742622]/50 rounded-lg transition" title="Modo Noche">
+              <i data-lucide="moon" class="w-4 h-4 text-[#FFA841]"></i>
+            </button>
+            <button onclick="window.app.logout()" class="user-logout-btn p-1.5 text-slate-400 hover:text-[#FFA841] hover:bg-[#742622]/50 rounded-lg transition" title="Cerrar Sesión">
+              <i data-lucide="log-out" class="w-4 h-4"></i>
+            </button>
+          </div>
         </div>
       </div>
     </aside>
@@ -260,8 +265,8 @@
     <!-- Main Content Area -->
     <div class="flex-1 flex flex-col h-screen overflow-hidden bg-[#fbfbf9]">
       
-      <!-- Topbar Header -->
-      <header class="bg-white border-b border-slate-200/80 px-6 py-3 flex items-center justify-between z-30 shadow-xs">
+      <!-- Topbar Header (Hidden on Mobile screens, visible on Desktop) -->
+      <header class="hidden lg:flex bg-white border-b border-slate-200/80 px-6 py-3 items-center justify-between z-30 shadow-xs">
         <div class="flex items-center gap-3">
           <button id="mobile-menu-toggle" class="lg:hidden p-2 text-slate-600 hover:bg-slate-100 rounded-xl">
             <i data-lucide="menu" class="w-5 h-5"></i>
@@ -1447,15 +1452,15 @@
   <div id="toast-container"></div>
 
   <!-- Application Scripts with Cache Buster -->
-  <script src="js/db.js?v=20261105_opacity30_v14"></script>
-  <script src="js/inventory.js?v=20261105_opacity30_v14"></script>
-  <script src="js/pos.js?v=20261105_opacity30_v14"></script>
-  <script src="js/deliveries.js?v=20261105_opacity30_v14"></script>
-  <script src="js/expenses.js?v=20261105_opacity30_v14"></script>
-  <script src="js/cash.js?v=20261105_opacity30_v14"></script>
-  <script src="js/reports.js?v=20261105_opacity30_v14"></script>
-  <script src="js/credits.js?v=20261105_opacity30_v14"></script>
-  <script src="js/budget.js?v=20261105_opacity30_v14"></script>
-  <script src="js/app.js?v=20261105_opacity30_v14"></script>
+  <script src="js/db.js?v=20261105_mobile_clean_v15"></script>
+  <script src="js/inventory.js?v=20261105_mobile_clean_v15"></script>
+  <script src="js/pos.js?v=20261105_mobile_clean_v15"></script>
+  <script src="js/deliveries.js?v=20261105_mobile_clean_v15"></script>
+  <script src="js/expenses.js?v=20261105_mobile_clean_v15"></script>
+  <script src="js/cash.js?v=20261105_mobile_clean_v15"></script>
+  <script src="js/reports.js?v=20261105_mobile_clean_v15"></script>
+  <script src="js/credits.js?v=20261105_mobile_clean_v15"></script>
+  <script src="js/budget.js?v=20261105_mobile_clean_v15"></script>
+  <script src="js/app.js?v=20261105_mobile_clean_v15"></script>
 </body>
 </html>

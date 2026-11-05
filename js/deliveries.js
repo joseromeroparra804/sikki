@@ -165,13 +165,17 @@ class SikiDeliveries {
     const activeCount = deliveries.filter(d => d.status !== 'entregado' && d.status !== 'cancelado').length;
 
     const navBadge = document.getElementById('nav-deliveries-badge');
-    if (navBadge) {
-      if (activeCount > 0) {
+    const mobileBadge = document.getElementById('mobile-deliveries-badge');
+
+    if (activeCount > 0) {
+      if (navBadge) {
         navBadge.innerText = activeCount;
         navBadge.classList.remove('hidden');
-      } else {
-        navBadge.classList.add('hidden');
       }
+      if (mobileBadge) mobileBadge.classList.remove('hidden');
+    } else {
+      if (navBadge) navBadge.classList.add('hidden');
+      if (mobileBadge) mobileBadge.classList.add('hidden');
     }
   }
 

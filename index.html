@@ -112,123 +112,145 @@
   <!-- ============================================== -->
   <div id="app-shell" class="flex h-screen overflow-hidden hidden bg-[#fbfbf9]">
     
-    <!-- Sidebar Navigation -->
-    <aside id="sidebar" class="w-64 bg-[#230905] text-white flex flex-col justify-between p-4 fixed lg:static inset-y-0 left-0 z-40 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 shadow-2xl lg:shadow-none border-r border-[#742622]/40">
+    <!-- Backdrop Overlay for Mobile Drawer -->
+    <div id="sidebar-backdrop" onclick="window.app.closeMobileSidebar()" class="fixed inset-0 bg-black/60 z-30 hidden lg:hidden backdrop-blur-xs transition-opacity"></div>
+
+    <!-- Sidebar Navigation (30% More Transparent with Glassmorphism) -->
+    <aside id="sidebar" class="sidebar-translucent w-64 text-white flex flex-col justify-between p-3.5 fixed lg:static inset-y-0 left-0 z-40 transform -translate-x-full lg:translate-x-0 transition-all duration-300 shadow-2xl lg:shadow-none border-r border-[#742622]/40">
       <div>
-        <!-- Logo & Branding -->
-        <div class="flex items-center justify-between px-2 py-3 mb-4 border-b border-[#742622]/40">
-          <div class="flex items-center gap-3">
-            <img src="assets/logo.png" alt="Sikki Logo" class="w-11 h-11 object-contain bg-white/95 rounded-xl p-1 shadow-md border border-[#FFA841]/40">
-            <div>
-              <h1 class="font-black text-sm tracking-tight text-white leading-none brand-restaurant-name">Sikki</h1>
-              <span class="text-[10px] font-bold text-[#FFA841] tracking-wider uppercase">Gastro Bar</span>
+        <!-- Logo & Branding with Collapse Toggle -->
+        <div class="sidebar-branding flex items-center justify-between px-1.5 py-2.5 mb-3 border-b border-[#742622]/40">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <img src="assets/logo.png" alt="Sikki Logo" class="w-10 h-10 object-contain bg-white/95 rounded-xl p-1 shadow-md border border-[#FFA841]/40 shrink-0">
+            <div class="sidebar-label min-w-0">
+              <h1 class="font-black text-sm tracking-tight text-white leading-none brand-restaurant-name truncate">Sikki</h1>
+              <span class="text-[10px] font-bold text-[#FFA841] tracking-wider uppercase block mt-0.5">Gastro Bar</span>
             </div>
+          </div>
+          <div class="flex items-center gap-1">
+            <!-- Desktop Collapse to Mini Icons Toggle -->
+            <button type="button" id="sidebar-collapse-btn" onclick="window.app.toggleSidebarCollapse()" class="hidden lg:flex p-1.5 text-slate-400 hover:text-[#FFA841] hover:bg-white/10 rounded-xl transition" title="Minimizar barra a iconos">
+              <i data-lucide="chevron-left" class="w-4 h-4 sidebar-collapse-icon transition-transform duration-200"></i>
+            </button>
+            <!-- Mobile Close Button -->
+            <button type="button" onclick="window.app.closeMobileSidebar()" class="lg:hidden p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-xl transition" title="Cerrar menú">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
           </div>
         </div>
 
-        <!-- Navigation Links (Categorized & Filtered by Role) -->
-        <nav class="space-y-4 text-xs font-semibold overflow-y-auto max-h-[calc(100vh-220px)] pr-1 custom-scrollbar">
+        <!-- Navigation Links (Categorized & Accordion Collapsible) -->
+        <nav class="space-y-3 text-xs font-semibold overflow-y-auto max-h-[calc(100vh-200px)] pr-1 custom-scrollbar">
           
-          <!-- SECCIÓN 1: OPERACIÓN EN VIVO -->
-          <div class="space-y-1">
-            <div class="px-3.5 pt-1 pb-1 text-[10px] font-black uppercase tracking-wider text-[#FFA841]/70 flex items-center gap-1.5">
-              <span>⚡ Operación en Vivo</span>
+          <!-- SECCIÓN 1: OPERACIÓN EN VIVO (ACORDEÓN) -->
+          <div class="nav-section space-y-1" id="nav-sec-ops">
+            <button type="button" onclick="window.app.toggleNavSection('nav-sec-ops')" class="nav-section-header w-full px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[#FFA841]/80 hover:text-[#FFA841] flex items-center justify-between rounded-lg hover:bg-white/5 transition" title="Operación en Vivo">
+              <span class="sec-title flex items-center gap-1.5">⚡ Operación en Vivo</span>
+              <span class="sec-icon-only hidden text-xs font-bold text-[#FFA841]" title="Operación">⚡</span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 sec-chevron"></i>
+            </button>
+            <div class="sec-content space-y-1">
+              <button data-view="dashboard" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40 active" title="Panel Principal">
+                <i data-lucide="layout-dashboard" class="w-4 h-4 text-[#FFA841] shrink-0"></i>
+                <span class="sidebar-label truncate">Panel Principal</span>
+              </button>
+
+              <button data-view="pos" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40" title="Punto de Venta (POS)">
+                <i data-lucide="calculator" class="w-4 h-4 text-[#FFA841] shrink-0"></i>
+                <span class="sidebar-label truncate">Punto de Venta (POS)</span>
+              </button>
+
+              <button data-view="deliveries" class="nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40 relative" title="Domicilios & Despacho">
+                <div class="flex items-center gap-3 min-w-0">
+                  <i data-lucide="bike" class="w-4 h-4 text-[#FFA841] shrink-0"></i>
+                  <span class="sidebar-label truncate">Domicilios & Despacho</span>
+                </div>
+                <span id="nav-deliveries-badge" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white hidden animate-pulse">0</span>
+              </button>
             </div>
-            <button data-view="dashboard" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40 active">
-              <i data-lucide="layout-dashboard" class="w-4 h-4 text-[#FFA841]"></i>
-              <span>Panel Principal</span>
-            </button>
-
-            <button data-view="pos" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40">
-              <i data-lucide="calculator" class="w-4 h-4 text-[#FFA841]"></i>
-              <span>Punto de Venta (POS)</span>
-            </button>
-
-            <button data-view="deliveries" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40">
-              <div class="flex items-center gap-3">
-                <i data-lucide="bike" class="w-4 h-4 text-[#FFA841]"></i>
-                <span>Domicilios & Despacho</span>
-              </div>
-              <span id="nav-deliveries-badge" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white hidden animate-pulse">0</span>
-            </button>
           </div>
 
-          <!-- SECCIÓN 2: FINANZAS & CONTROL (ADMINISTRADORES) -->
-          <div class="admin-only space-y-1 pt-1 border-t border-[#742622]/30">
-            <div class="px-3.5 pt-2 pb-1 text-[10px] font-black uppercase tracking-wider text-[#FFA841]/70 flex items-center gap-1.5">
-              <span>💰 Finanzas & Caja</span>
+          <!-- SECCIÓN 2: FINANZAS & CONTROL (ADMINISTRADORES - ACORDEÓN) -->
+          <div class="admin-only nav-section space-y-1 pt-1 border-t border-[#742622]/30" id="nav-sec-fin">
+            <button type="button" onclick="window.app.toggleNavSection('nav-sec-fin')" class="nav-section-header w-full px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[#FFA841]/80 hover:text-[#FFA841] flex items-center justify-between rounded-lg hover:bg-white/5 transition" title="Finanzas & Caja">
+              <span class="sec-title flex items-center gap-1.5">💰 Finanzas & Caja</span>
+              <span class="sec-icon-only hidden text-xs font-bold text-[#FFA841]" title="Finanzas">💰</span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 sec-chevron"></i>
+            </button>
+            <div class="sec-content space-y-1">
+              <button data-view="cash" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40" title="Caja & Arqueo">
+                <i data-lucide="vault" class="w-4 h-4 text-[#FFA841] shrink-0"></i>
+                <span class="sidebar-label truncate">Caja & Arqueo</span>
+              </button>
+
+              <button data-view="sales" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40" title="Historial de Ventas">
+                <i data-lucide="receipt" class="w-4 h-4 text-[#FFA841] shrink-0"></i>
+                <span class="sidebar-label truncate">Historial de Ventas</span>
+              </button>
+
+              <button data-view="expenses" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40" title="Gastos & Compras">
+                <i data-lucide="badge-dollar-sign" class="w-4 h-4 text-rose-400 shrink-0"></i>
+                <span class="sidebar-label truncate">Gastos & Compras</span>
+              </button>
+
+              <button data-view="credits" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40" title="Créditos & Cobranzas">
+                <i data-lucide="hand-coins" class="w-4 h-4 text-[#FFA841] shrink-0"></i>
+                <span class="sidebar-label truncate">Créditos & Cobranzas</span>
+              </button>
+
+              <button data-view="budget" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40" title="Presupuesto & Equilibrio">
+                <i data-lucide="target" class="w-4 h-4 text-[#FFA841] shrink-0"></i>
+                <span class="sidebar-label truncate">Presupuesto & Equilibrio</span>
+              </button>
+
+              <button data-view="reports" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40" title="Reportes & Rendimiento">
+                <i data-lucide="bar-chart-3" class="w-4 h-4 text-[#BABD92] shrink-0"></i>
+                <span class="sidebar-label truncate">Reportes & Rendimiento</span>
+              </button>
             </div>
-            <button data-view="cash" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40">
-              <i data-lucide="vault" class="w-4 h-4 text-[#FFA841]"></i>
-              <span>Caja & Arqueo</span>
-            </button>
-
-            <button data-view="sales" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40">
-              <i data-lucide="receipt" class="w-4 h-4 text-[#FFA841]"></i>
-              <span>Historial de Ventas</span>
-            </button>
-
-            <button data-view="expenses" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40">
-              <i data-lucide="badge-dollar-sign" class="w-4 h-4 text-rose-400"></i>
-              <span>Gastos & Compras</span>
-            </button>
-
-            <button data-view="credits" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40">
-              <i data-lucide="hand-coins" class="w-4 h-4 text-[#FFA841]"></i>
-              <span>Créditos & Cobranzas</span>
-            </button>
-
-            <button data-view="budget" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40">
-              <i data-lucide="target" class="w-4 h-4 text-[#FFA841]"></i>
-              <span>Presupuesto & Equilibrio</span>
-            </button>
-
-            <button data-view="reports" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40">
-              <i data-lucide="bar-chart-3" class="w-4 h-4 text-[#BABD92]"></i>
-              <span>Reportes & Rendimiento</span>
-            </button>
           </div>
 
-          <!-- SECCIÓN 3: GESTIÓN & AJUSTES (ADMINISTRADORES) -->
-          <div class="admin-only space-y-1 pt-1 border-t border-[#742622]/30">
-            <div class="px-3.5 pt-2 pb-1 text-[10px] font-black uppercase tracking-wider text-[#FFA841]/70 flex items-center gap-1.5">
-              <span>⚙️ Gestión & Carta</span>
+          <!-- SECCIÓN 3: GESTIÓN & AJUSTES (ADMINISTRADORES - ACORDEÓN) -->
+          <div class="admin-only nav-section space-y-1 pt-1 border-t border-[#742622]/30" id="nav-sec-mgmt">
+            <button type="button" onclick="window.app.toggleNavSection('nav-sec-mgmt')" class="nav-section-header w-full px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[#FFA841]/80 hover:text-[#FFA841] flex items-center justify-between rounded-lg hover:bg-white/5 transition" title="Gestión & Carta">
+              <span class="sec-title flex items-center gap-1.5">⚙️ Gestión & Carta</span>
+              <span class="sec-icon-only hidden text-xs font-bold text-[#FFA841]" title="Gestión">⚙️</span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 sec-chevron"></i>
+            </button>
+            <div class="sec-content space-y-1">
+              <button data-view="inventory" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40" title="Carta, Insumos & Recetas">
+                <i data-lucide="boxes" class="w-4 h-4 text-[#BABD92] shrink-0"></i>
+                <span class="sidebar-label truncate">Carta, Insumos & Recetas</span>
+              </button>
+
+              <button data-view="users" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40" title="Usuarios & Personal">
+                <i data-lucide="users" class="w-4 h-4 text-[#FFA841] shrink-0"></i>
+                <span class="sidebar-label truncate">Usuarios & Personal</span>
+              </button>
+
+              <button data-view="settings" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40" title="Configuración & Copias">
+                <i data-lucide="settings" class="w-4 h-4 text-[#BABD92] shrink-0"></i>
+                <span class="sidebar-label truncate">Configuración & Copias</span>
+              </button>
             </div>
-            <button data-view="inventory" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40">
-              <i data-lucide="boxes" class="w-4 h-4 text-[#BABD92]"></i>
-              <span>Carta, Insumos & Recetas</span>
-            </button>
-
-            <!-- Roles & Users View (Admin only) -->
-            <button data-view="users" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40">
-              <i data-lucide="users" class="w-4 h-4 text-[#FFA841]"></i>
-              <span>Usuarios & Personal</span>
-            </button>
-
-            <button data-view="settings" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition text-slate-300 hover:text-white hover:bg-[#742622]/40">
-              <i data-lucide="settings" class="w-4 h-4 text-[#BABD92]"></i>
-              <span>Configuración & Copias</span>
-            </button>
           </div>
 
         </nav>
       </div>
 
       <!-- Bottom Active User Profile -->
-      <div class="pt-3 border-t border-[#742622]/40">
-        
-        <!-- Active User Card -->
-        <div class="p-3 bg-[#3d120d]/80 rounded-2xl border border-[#742622]/60 flex items-center justify-between">
+      <div class="pt-2.5 border-t border-[#742622]/40">
+        <div class="user-card-inner p-2.5 bg-[#3d120d]/50 rounded-2xl border border-[#742622]/40 flex items-center justify-between">
           <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-8 h-8 rounded-full bg-[#FFA841] text-[#230905] font-black flex items-center justify-center text-xs current-user-avatar">
+            <div class="w-8 h-8 rounded-full bg-[#FFA841] text-[#230905] font-black flex items-center justify-center text-xs current-user-avatar shrink-0 shadow-sm" title="Usuario">
               U
             </div>
-            <div class="min-w-0">
+            <div class="user-text-info min-w-0">
               <p class="text-xs font-bold text-white truncate current-user-name">Usuario</p>
               <span class="current-user-role px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#FFA841]/20 text-[#FFA841]">Admin</span>
             </div>
           </div>
-          <button onclick="window.app.logout()" class="p-1.5 text-slate-400 hover:text-[#FFA841] hover:bg-[#742622]/50 rounded-lg transition" title="Cerrar Sesión">
+          <button onclick="window.app.logout()" class="user-logout-btn p-1.5 text-slate-400 hover:text-[#FFA841] hover:bg-[#742622]/50 rounded-lg transition" title="Cerrar Sesión">
             <i data-lucide="log-out" class="w-4 h-4"></i>
           </button>
         </div>
@@ -286,8 +308,8 @@
         </div>
       </header>
 
-      <!-- Views Container (Scrollable) -->
-      <main class="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-[#fbfbf9]">
+      <!-- Views Container (Scrollable & Responsive with Bottom Spacing for Mobile Nav) -->
+      <main class="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 pb-24 lg:pb-8 bg-[#fbfbf9] custom-scrollbar">
 
         <!-- ============================================== -->
         <!-- VIEW 1: DASHBOARD (PANEL PRINCIPAL) -->
@@ -1393,6 +1415,31 @@
         </section>
 
       </main>
+
+      <!-- Mobile Bottom Navigation Bar (Optimized for Phones & Tablets) -->
+      <nav id="mobile-bottom-bar" class="lg:hidden fixed bottom-0 left-0 right-0 z-40 mobile-bottom-nav-glass flex items-center justify-around px-2 py-1.5 shadow-2xl">
+        <button onclick="window.app.navigateTo('dashboard')" class="mobile-bottom-btn flex flex-col items-center justify-center py-1 px-3 text-slate-400 hover:text-[#FFA841] transition rounded-xl" data-view="dashboard">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          <span class="text-[10px] font-bold mt-0.5">Inicio</span>
+        </button>
+        <button onclick="window.app.navigateTo('pos')" class="mobile-bottom-btn flex flex-col items-center justify-center py-1 px-3 text-slate-400 hover:text-[#FFA841] transition rounded-xl" data-view="pos">
+          <i data-lucide="calculator" class="w-4 h-4"></i>
+          <span class="text-[10px] font-bold mt-0.5">Venta POS</span>
+        </button>
+        <button onclick="window.app.navigateTo('deliveries')" class="mobile-bottom-btn flex flex-col items-center justify-center py-1 px-3 text-slate-400 hover:text-[#FFA841] transition rounded-xl relative" data-view="deliveries">
+          <i data-lucide="bike" class="w-4 h-4"></i>
+          <span class="text-[10px] font-bold mt-0.5">Despacho</span>
+          <span id="mobile-deliveries-badge" class="absolute top-1 right-2.5 w-2 h-2 rounded-full bg-rose-500 hidden animate-pulse"></span>
+        </button>
+        <button onclick="window.app.navigateTo('cash')" class="mobile-bottom-btn admin-only flex flex-col items-center justify-center py-1 px-3 text-slate-400 hover:text-[#FFA841] transition rounded-xl" data-view="cash">
+          <i data-lucide="vault" class="w-4 h-4"></i>
+          <span class="text-[10px] font-bold mt-0.5">Caja</span>
+        </button>
+        <button onclick="window.app.openMobileSidebar()" class="mobile-bottom-btn flex flex-col items-center justify-center py-1 px-3 text-slate-400 hover:text-white transition rounded-xl">
+          <i data-lucide="menu" class="w-4 h-4 text-[#FFA841]"></i>
+          <span class="text-[10px] font-bold mt-0.5">Menú</span>
+        </button>
+      </nav>
     </div>
   </div>
 
@@ -1400,15 +1447,15 @@
   <div id="toast-container"></div>
 
   <!-- Application Scripts with Cache Buster -->
-  <script src="js/db.js?v=20261105_remove_selfservice_v11"></script>
-  <script src="js/inventory.js?v=20261105_remove_selfservice_v11"></script>
-  <script src="js/pos.js?v=20261105_remove_selfservice_v11"></script>
-  <script src="js/deliveries.js?v=20261105_remove_selfservice_v11"></script>
-  <script src="js/expenses.js?v=20261105_remove_selfservice_v11"></script>
-  <script src="js/cash.js?v=20261105_remove_selfservice_v11"></script>
-  <script src="js/reports.js?v=20261105_remove_selfservice_v11"></script>
-  <script src="js/credits.js?v=20261105_remove_selfservice_v11"></script>
-  <script src="js/budget.js?v=20261105_remove_selfservice_v11"></script>
-  <script src="js/app.js?v=20261105_remove_selfservice_v11"></script>
+  <script src="js/db.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
+  <script src="js/inventory.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
+  <script src="js/pos.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
+  <script src="js/deliveries.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
+  <script src="js/expenses.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
+  <script src="js/cash.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
+  <script src="js/reports.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
+  <script src="js/credits.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
+  <script src="js/budget.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
+  <script src="js/app.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
 </body>
 </html>

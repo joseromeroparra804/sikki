@@ -184,6 +184,7 @@ class SikiApp {
 
   init() {
     this.initTheme();
+    this.initSidebarState();
     this.bindNavigation();
     this.bindSettings();
     this.bindAuthEvents();
@@ -512,17 +513,81 @@ class SikiApp {
     userAvatarElements.forEach(el => el.innerText = this.currentUser.name.charAt(0).toUpperCase());
   }
 
+  // --- 📱 SIDEBAR MINIMIZE, ACCORDIONS & MOBILE RESPONSIVENESS ---
+  initSidebarState() {
+    // Restore collapsed sidebar state
+    const isCollapsed = localStorage.getItem('siki_sidebar_collapsed') === 'true';
+    const sidebar = document.getElementById('sidebar');
+    if (sidebar && isCollapsed) {
+      sidebar.classList.add('sidebar-collapsed');
+      const icon = document.querySelector('.sidebar-collapse-icon');
+      if (icon) icon.classList.add('rotate-180');
+    }
+
+    // Restore collapsed sections state
+    try {
+      const collapsedSections = JSON.parse(localStorage.getItem('siki_collapsed_nav_sections') || '[]');
+      if (Array.isArray(collapsedSections)) {
+        collapsedSections.forEach(id => {
+          const sec = document.getElementById(id);
+          if (sec) sec.classList.add('collapsed');
+        });
+      }
+    } catch (e) {
+      console.warn('Could not restore collapsed sections:', e);
+    }
+  }
+
+  toggleSidebarCollapse() {
+    const sidebar = document.getElementById('sidebar');
+    if (!sidebar) return;
+
+    const isCollapsed = sidebar.classList.toggle('sidebar-collapsed');
+    localStorage.setItem('siki_sidebar_collapsed', isCollapsed ? 'true' : 'false');
+
+    const icon = document.querySelector('.sidebar-collapse-icon');
+    if (icon) {
+      if (isCollapsed) icon.classList.add('rotate-180');
+      else icon.classList.remove('rotate-180');
+    }
+
+    if (window.lucide) lucide.createIcons();
+    this.showToast(isCollapsed ? 'Barra minimizada a iconos ⬅️' : 'Barra lateral expandida ➡️', 'info');
+  }
+
+  toggleNavSection(secId) {
+    const sec = document.getElementById(secId);
+    if (!sec) return;
+
+    sec.classList.toggle('collapsed');
+
+    // Save state
+    const allCollapsed = Array.from(document.querySelectorAll('.nav-section.collapsed'))
+      .map(el => el.id)
+      .filter(Boolean);
+    localStorage.setItem('siki_collapsed_nav_sections', JSON.stringify(allCollapsed));
+  }
+
+  openMobileSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    if (sidebar) sidebar.classList.remove('-translate-x-full');
+    if (backdrop) backdrop.classList.remove('hidden');
+  }
+
+  closeMobileSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    if (sidebar) sidebar.classList.add('-translate-x-full');
+    if (backdrop) backdrop.classList.add('hidden');
+  }
+
   bindNavigation() {
     document.querySelectorAll('.nav-item').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const view = e.currentTarget.dataset.view;
         this.navigateTo(view);
-
-        // Close mobile drawer if open
-        const mobileSidebar = document.getElementById('sidebar');
-        if (mobileSidebar && window.innerWidth < 1024) {
-          mobileSidebar.classList.add('-translate-x-full');
-        }
+        this.closeMobileSidebar();
       });
     });
 
@@ -530,8 +595,10 @@ class SikiApp {
     if (mobileMenuBtn) {
       mobileMenuBtn.addEventListener('click', () => {
         const sidebar = document.getElementById('sidebar');
-        if (sidebar) {
-          sidebar.classList.toggle('-translate-x-full');
+        if (sidebar && sidebar.classList.contains('-translate-x-full')) {
+          this.openMobileSidebar();
+        } else {
+          this.closeMobileSidebar();
         }
       });
     }
@@ -554,7 +621,7 @@ class SikiApp {
 
     this.currentView = viewName;
 
-    // Update nav buttons
+    // Update sidebar nav buttons
     document.querySelectorAll('.nav-item').forEach(b => {
       if (b.dataset.view === viewName) {
         b.classList.add('active');
@@ -564,6 +631,18 @@ class SikiApp {
         b.classList.add('text-slate-400', 'hover:bg-slate-800/80');
       }
     });
+
+    // Update mobile bottom bar buttons
+    document.querySelectorAll('.mobile-bottom-btn').forEach(b => {
+      if (b.dataset.view === viewName) {
+        b.classList.add('active');
+      } else {
+        b.classList.remove('active');
+      }
+    });
+
+    // Close mobile drawer if open
+    this.closeMobileSidebar();
 
     // Switch views
     document.querySelectorAll('.view-section').forEach(sec => {

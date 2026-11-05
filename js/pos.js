@@ -2358,25 +2358,76 @@ class SikiPOS {
     this.calculateMixedPayment();
   }
 
-  setTipPercent(pct) {
+  setPayTipPercent(pct) {
+    this.customTipAmount = null;
     this.tipPercent = pct;
     const subtotal = this.cart.reduce((acc, i) => acc + i.subtotal, 0);
     const discount = this.discountAmount || 0;
     const base = Math.max(0, subtotal - discount);
     const tip = Math.round(base * (pct / 100));
+    this.tipAmount = tip;
     const finalTotal = base + tip;
 
     const tipDisplay = document.getElementById('pay-modal-tip-display');
     const totalDisplay = document.getElementById('pay-modal-total-display');
     const amountPaidInput = document.getElementById('pay-amount-paid');
+    const customTipInput = document.getElementById('pay-modal-custom-tip-input');
 
     if (tipDisplay) tipDisplay.innerText = window.db.formatMoney(tip);
+    if (totalDisplay) totalDisplay.innerText = window.db.formatMoney(finalTotal);
+    if (amountPaidInput) amountPaidInput.value = finalTotal;
+    if (customTipInput) customTipInput.value = tip;
+
+    // Update chips active styles
+    document.querySelectorAll('.tip-chip').forEach(btn => {
+      const btnText = btn.innerText.trim();
+      if (btnText === `${pct}%`) {
+        btn.className = 'tip-chip py-1.5 rounded-xl text-xs font-bold transition bg-[#742622] text-white';
+      } else {
+        btn.className = 'tip-chip py-1.5 rounded-xl text-xs font-bold transition bg-white text-slate-700 border border-slate-200';
+      }
+    });
+
+    this.updateSplitBanner(finalTotal);
+    this.calculateChange();
+    this.calculateMixedPayment();
+  }
+
+  setTipPercent(pct) {
+    this.setPayTipPercent(pct);
+  }
+
+  handleCustomTipInPayment(val) {
+    const customVal = Math.max(0, parseFloat(val) || 0);
+    this.customTipAmount = customVal;
+    this.tipAmount = customVal;
+
+    const subtotal = this.cart.reduce((acc, i) => acc + i.subtotal, 0);
+    const discount = this.discountAmount || 0;
+    const base = Math.max(0, subtotal - discount);
+
+    if (base > 0) {
+      this.tipPercent = Math.round((customVal / base) * 100);
+    } else {
+      this.tipPercent = 0;
+    }
+
+    const finalTotal = base + customVal;
+
+    const tipDisplay = document.getElementById('pay-modal-tip-display');
+    const totalDisplay = document.getElementById('pay-modal-total-display');
+    const amountPaidInput = document.getElementById('pay-amount-paid');
+
+    if (tipDisplay) tipDisplay.innerText = window.db.formatMoney(customVal);
     if (totalDisplay) totalDisplay.innerText = window.db.formatMoney(finalTotal);
     if (amountPaidInput) amountPaidInput.value = finalTotal;
 
     // Update chips active styles
     document.querySelectorAll('.tip-chip').forEach(btn => {
-      if (btn.innerText.includes(`${pct}%`)) {
+      const btnText = btn.innerText.trim();
+      const pctMatch = parseInt(btnText);
+      const expectedTip = Math.round(base * (pctMatch / 100));
+      if (!isNaN(pctMatch) && customVal === expectedTip) {
         btn.className = 'tip-chip py-1.5 rounded-xl text-xs font-bold transition bg-[#742622] text-white';
       } else {
         btn.className = 'tip-chip py-1.5 rounded-xl text-xs font-bold transition bg-white text-slate-700 border border-slate-200';
@@ -2392,7 +2443,7 @@ class SikiPOS {
     this.splitCount = n;
     const subtotal = this.cart.reduce((acc, i) => acc + i.subtotal, 0);
     const discount = this.discountAmount || 0;
-    const tip = Math.round(Math.max(0, subtotal - discount) * (this.tipPercent / 100));
+    const tip = this.getCalculatedTip();
     const finalTotal = Math.max(0, subtotal - discount) + tip;
 
     const splitDisplay = document.getElementById('pay-modal-split-display');
@@ -2481,8 +2532,9 @@ class SikiPOS {
   calculateMixedPayment() {
     const subtotal = this.cart.reduce((acc, i) => acc + i.subtotal, 0);
     const discount = this.discountAmount || 0;
-    const tip = Math.round(Math.max(0, subtotal - discount) * (this.tipPercent / 100));
-    const finalTotal = Math.max(0, subtotal - discount) + tip;
+    const base = Math.max(0, subtotal - discount);
+    const tip = this.getCalculatedTip();
+    const finalTotal = base + tip;
 
     const cashAmountInput = document.getElementById('pay-mixed-cash-amount');
     const cashReceivedInput = document.getElementById('pay-mixed-cash-received');
@@ -2508,8 +2560,9 @@ class SikiPOS {
   calculateChange() {
     const subtotal = this.cart.reduce((acc, i) => acc + i.subtotal, 0);
     const discount = this.discountAmount || 0;
-    const tip = Math.round(Math.max(0, subtotal - discount) * (this.tipPercent / 100));
-    const finalTotal = Math.max(0, subtotal - discount) + tip;
+    const base = Math.max(0, subtotal - discount);
+    const tip = this.getCalculatedTip();
+    const finalTotal = base + tip;
 
     const amountInput = document.getElementById('pay-amount-paid');
     const changeEl = document.getElementById('pay-change-display');
@@ -2537,7 +2590,7 @@ class SikiPOS {
     const subtotal = this.cart.reduce((acc, i) => acc + i.subtotal, 0);
     const discount = this.discountAmount || 0;
     const base = Math.max(0, subtotal - discount);
-    const tip = Math.round(base * (this.tipPercent / 100));
+    const tip = this.getCalculatedTip();
     const total = base + tip;
 
     let amountPaid = total;
@@ -2596,6 +2649,7 @@ class SikiPOS {
       discountReason: this.discountReason,
       tip,
       tipPercent: this.tipPercent,
+      customTipAmount: this.customTipAmount,
       splitCount: this.splitCount,
       total,
       paymentMethod: payMethod === 'Pago Mixto' ? `Pago Mixto (Efectivo + ${mixedDetails.digitalType})` : payMethod,
@@ -2622,6 +2676,7 @@ class SikiPOS {
       discountReason: this.discountReason,
       tip,
       tipPercent: this.tipPercent,
+      customTipAmount: this.customTipAmount,
       splitCount: this.splitCount,
       total,
       paymentMethod: payMethod === 'Pago Mixto' ? `Pago Mixto (Efectivo + ${mixedDetails.digitalType})` : payMethod,
@@ -2642,6 +2697,7 @@ class SikiPOS {
       discountAmount: this.discountAmount || 0,
       discountReason: this.discountReason || '',
       tipPercent: this.tipPercent,
+      customTipAmount: this.customTipAmount,
       status: 'Cobrada',
       paymentInfo
     });
@@ -2839,8 +2895,8 @@ class SikiPOS {
     const subtotal = this.cart.reduce((acc, i) => acc + (i.subtotal || 0), 0);
     const discount = this.discountAmount || 0;
     const base = Math.max(0, subtotal - discount);
-    const tip = Math.round(base * (this.tipPercent / 100));
-    const total = base + tip;
+    const tip = this.paymentInfo && this.paymentInfo.tip !== undefined ? this.paymentInfo.tip : this.getCalculatedTip();
+    const total = this.paymentInfo && this.paymentInfo.total !== undefined ? this.paymentInfo.total : (base + tip);
 
     const paymentInfo = this.paymentInfo || {
       paymentMethod: 'Efectivo',

@@ -779,7 +779,7 @@ class SikiDeliveries {
       `).join('');
 
       ticketsHTML += `
-        <div class="ticket-page" style="page-break-after: always; padding-bottom: 12px; margin-bottom: 16px; border-bottom: 2px dashed #000;">
+        <div class="ticket-page" style="padding-bottom: 8px; margin-bottom: 8px; border-bottom: 2px dashed #000;">
           <div class="text-center">
             <div style="font-size:15px; font-weight:900; letter-spacing:1px;">*** COMANDA DE COCINA ***</div>
             <div style="font-size:10px; font-weight:bold;">${settings.restaurantName || 'SIKKI | GASTRO BAR'}</div>
@@ -815,7 +815,7 @@ class SikiDeliveries {
       `).join('');
 
       ticketsHTML += `
-        <div class="ticket-page" style="page-break-after: always; padding-bottom: 12px; margin-bottom: 16px; border-bottom: 2px dashed #000;">
+        <div class="ticket-page" style="padding-bottom: 8px; margin-bottom: 8px; border-bottom: 2px dashed #000;">
           <div class="text-center">
             <div style="font-size:15px; font-weight:900; letter-spacing:1px;">*** COMANDA DE BARRA ***</div>
             <div style="font-size:10px; font-weight:bold;">${settings.restaurantName || 'SIKKI | GASTRO BAR'}</div>
@@ -911,23 +911,45 @@ class SikiDeliveries {
     `;
 
     const printHTML = `
+      <!DOCTYPE html>
       <html>
       <head>
+        <meta charset="UTF-8">
         <title>Comandas #${d.deliveryNumber} - Sikki Gastro Bar</title>
         <style>
-          @page { size: 80mm auto; margin: 2mm; }
-          body {
-            font-family: 'Courier New', monospace;
-            width: 74mm;
+          @page { size: auto; margin: 0; }
+          *, *::before, *::after { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          html, body {
             margin: 0 auto;
-            padding: 4px;
-            font-size: 12px;
+            padding: 0;
+            background: #fff;
             color: #000;
+            font-family: 'Courier New', monospace;
+            width: 72mm;
+            max-width: 72mm;
+            font-size: 11px;
+            line-height: 1.25;
+          }
+          .ticket-page {
+            width: 72mm;
+            max-width: 72mm;
+            margin: 0 auto;
+            padding: 2mm 1mm;
+            page-break-inside: avoid;
+            break-inside: avoid;
+          }
+          .ticket-page:not(:last-child) {
+            page-break-after: always;
+            break-after: page;
+          }
+          .ticket-page:last-child {
+            page-break-after: avoid;
+            break-after: avoid;
           }
           .text-center { text-align: center; }
           .bold { font-weight: bold; }
-          .border-top { border-top: 1px dashed #000; margin: 6px 0; }
-          .border-box { border: 2px solid #000; padding: 5px; margin: 5px 0; border-radius: 4px; }
+          .border-top { border-top: 1px dashed #000; margin: 5px 0; }
+          .border-box { border: 2px solid #000; padding: 4px; margin: 4px 0; border-radius: 4px; }
         </style>
       </head>
       <body onload="window.print(); window.close();">

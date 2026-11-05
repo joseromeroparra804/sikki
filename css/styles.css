@@ -244,40 +244,57 @@ body.dark-theme .sidebar-translucent {
 }
 
 /* =========================================================
-   🖨️ THERMAL PRINTER STYLES (58mm & 80mm ESC/POS)
+   🖨️ THERMAL PRINTER STYLES (80mm & 58mm ESC/POS)
    Pure Monochrome: 1 Single Page, No Multi-page Letter Bug
    ========================================================= */
 @page {
-  size: 80mm auto;
-  margin: 0mm;
+  size: auto;
+  margin: 0;
 }
 
 @media print {
   *, *::before, *::after {
     box-sizing: border-box !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
+  /* 1. Global Reset: Remove all backgrounds, margins, paddings, and flex/height constraints */
   html, body {
-    width: 80mm !important;
-    max-width: 80mm !important;
-    min-width: 80mm !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
     margin: 0 auto !important;
     padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
+    overflow: visible !important;
+    display: block !important;
+    float: none !important;
     font-family: 'Courier New', Courier, monospace !important;
     font-size: 11px !important;
     line-height: 1.25 !important;
-    height: auto !important;
-    min-height: 0 !important;
-    overflow: visible !important;
-    page-break-after: avoid !important;
-    page-break-inside: avoid !important;
   }
 
-  /* Hide the main app wrapper and all UI chrome */
+  /* 2. Hide everything in the page by default to eliminate ghost pages (100vh #app-shell, etc.) */
+  body > * {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    max-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+
+  /* Explicitly hide main shell and background UI */
+  #app-shell,
   #login-screen,
   #sidebar,
+  #sidebar-backdrop,
+  #mobile-bottom-bar,
   #topbar,
   #toast-container,
   header,
@@ -288,54 +305,106 @@ body.dark-theme .sidebar-translucent {
   .no-print {
     display: none !important;
     visibility: hidden !important;
+    height: 0 !important;
+    max-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
   }
 
-  /* Make sure modal overlays don't add height or force page breaks */
-  .modal-backdrop,
-  #comanda-modal,
-  #receipt-modal {
-    position: static !important;
+  /* 3. Show ONLY the active thermal modal (comanda or receipt) */
+  body > #comanda-modal,
+  body > #receipt-modal {
     display: block !important;
-    background: transparent !important;
-    padding: 0 !important;
+    visibility: visible !important;
+    position: static !important;
+    float: none !important;
+    inset: auto !important;
+    top: auto !important;
+    left: auto !important;
+    transform: none !important;
     margin: 0 !important;
-    width: 80mm !important;
-    max-width: 80mm !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
     height: auto !important;
     min-height: 0 !important;
-    inset: auto !important;
+    max-height: none !important;
     overflow: visible !important;
-    page-break-after: avoid !important;
-    page-break-inside: avoid !important;
-  }
-
-  .modal-content {
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
-    max-width: 80mm !important;
-    width: 80mm !important;
+  }
+
+  /* 4. Strip modal backdrop and modal card styling */
+  .modal-backdrop {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    position: static !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+
+  #comanda-modal .modal-content,
+  #receipt-modal .modal-content,
+  .modal-content {
+    display: block !important;
+    visibility: visible !important;
+    position: static !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
     padding: 0 !important;
     margin: 0 !important;
     height: auto !important;
     min-height: 0 !important;
+    max-height: none !important;
     overflow: visible !important;
-    page-break-after: avoid !important;
-    page-break-inside: avoid !important;
+    animation: none !important;
   }
 
-  /* Render only the thermal ticket container cleanly */
+  /* 5. Unwrap any inner wrapper divs (remove p-4, max-h-[70vh], overflow-y-auto, flex) */
+  #comanda-modal .modal-content > div,
+  #receipt-modal .modal-content > div {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-height: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: transparent !important;
+  }
+
+  /* Ensure modal header, tabs, and action buttons stay hidden */
+  #comanda-modal .no-print,
+  #receipt-modal .no-print {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    max-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+  }
+
+  /* 6. Render the thermal ticket perfectly sized for 80mm / 58mm thermal rolls */
   #thermal-ticket-container,
-  #thermal-receipt {
+  #thermal-receipt,
+  .ticket-paper {
     display: block !important;
     visibility: visible !important;
     position: relative !important;
     left: 0 !important;
     top: 0 !important;
-    width: 76mm !important;
-    max-width: 76mm !important;
+    width: 72mm !important;
+    max-width: 72mm !important;
+    min-width: 0 !important;
     margin: 0 auto !important;
-    padding: 2mm 1mm !important;
+    padding: 1mm 1mm 3mm 1mm !important;
     background: #ffffff !important;
     color: #000000 !important;
     box-shadow: none !important;
@@ -343,13 +412,18 @@ body.dark-theme .sidebar-translucent {
     font-family: 'Courier New', Courier, monospace !important;
     font-size: 11px !important;
     line-height: 1.25 !important;
+    page-break-before: avoid !important;
+    break-before: avoid !important;
     page-break-after: avoid !important;
+    break-after: avoid !important;
     page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
 
-  /* Force pure black and white styling on all children */
+  /* 7. Force pure black and white styling on all children */
   #thermal-ticket-container *,
-  #thermal-receipt * {
+  #thermal-receipt *,
+  .ticket-paper * {
     visibility: visible !important;
     background-color: transparent !important;
     background: transparent !important;
@@ -357,14 +431,36 @@ body.dark-theme .sidebar-translucent {
     box-shadow: none !important;
     text-shadow: none !important;
     border-color: #000000 !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
   }
 
+  /* 8. Table formatting: prevent table horizontal blowout */
+  #thermal-ticket-container table,
+  #thermal-receipt table,
+  .ticket-paper table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    table-layout: fixed !important;
+  }
+
+  #thermal-ticket-container td,
+  #thermal-receipt td,
+  #thermal-ticket-container th,
+  #thermal-receipt th,
+  .ticket-paper td,
+  .ticket-paper th {
+    word-break: break-word !important;
+    overflow-wrap: break-word !important;
+  }
+
+  /* 9. Logos in thermal print */
   #thermal-ticket-container img,
-  #thermal-receipt img {
+  #thermal-receipt img,
+  .ticket-paper img {
     filter: grayscale(100%) contrast(150%) !important;
-    max-height: 45px !important;
+    max-height: 40px !important;
+    max-width: 120px !important;
+    display: block !important;
+    margin: 0 auto 4px auto !important;
   }
 }
 
@@ -372,8 +468,8 @@ body.dark-theme .sidebar-translucent {
   font-family: 'Courier New', Courier, monospace;
   background-color: #ffffff;
   color: #000000;
-  width: 76mm;
-  max-width: 80mm;
+  width: 100%;
+  max-width: 72mm;
   padding: 12px;
   margin: 0 auto;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);

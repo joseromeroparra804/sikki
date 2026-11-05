@@ -1745,7 +1745,7 @@ class SikiPOS {
 
           <div class="p-4 max-h-[65vh] overflow-y-auto bg-slate-100 flex justify-center">
             <!-- 🖨️ Thermal Ticket Format (Pure Monochrome, Production Focused) -->
-            <div id="thermal-ticket-container" class="ticket-paper text-black text-xs w-full max-w-[300px] bg-white p-4 font-mono">
+            <div id="thermal-ticket-container" class="ticket-paper text-black text-xs w-full max-w-[72mm] bg-white p-3 font-mono">
               
               <!-- Clean Production Header for Kitchen / Bar (Configurable) -->
               <div class="text-center pb-1.5 border-b-2 border-black space-y-0.5">
@@ -1881,7 +1881,7 @@ class SikiPOS {
           </div>
 
           <div class="p-4 max-h-[70vh] overflow-y-auto bg-slate-100 flex justify-center">
-            <div id="thermal-receipt" class="ticket-paper text-black text-xs w-full max-w-[300px] bg-white p-4 font-mono">
+            <div id="thermal-receipt" class="ticket-paper text-black text-xs w-full max-w-[72mm] bg-white p-3 font-mono">
               
               <!-- Clean Monochrome Brand Header -->
               <div class="text-center pb-2 border-b-2 border-black space-y-0.5">
@@ -2924,7 +2924,7 @@ class SikiPOS {
 
           <div class="p-4 max-h-[70vh] overflow-y-auto bg-slate-100 flex justify-center">
             <!-- 🖨️ High Contrast Thermal Receipt (No Solid Blocks, No Shadows) -->
-            <div id="thermal-receipt" class="ticket-paper text-black text-xs w-full max-w-[300px] bg-white p-4 font-mono">
+            <div id="thermal-receipt" class="ticket-paper text-black text-xs w-full max-w-[72mm] bg-white p-3 font-mono">
               
               <!-- Clean Monochrome Brand Header (Configurable) -->
               <div class="text-center pb-2 border-b-2 border-black space-y-0.5">
@@ -3724,7 +3724,7 @@ class SikiPOS {
 
           <div class="p-4 max-h-[65vh] overflow-y-auto bg-slate-100 flex justify-center">
             <!-- 🖨️ Thermal Ticket Format -->
-            <div id="thermal-ticket-container" class="ticket-paper text-black text-xs w-full max-w-[300px] bg-white p-4 font-mono">
+            <div id="thermal-ticket-container" class="ticket-paper text-black text-xs w-full max-w-[72mm] bg-white p-3 font-mono">
               
               <div class="text-center pb-1.5 border-b-2 border-black space-y-0.5">
                 <h1 class="text-sm font-black uppercase tracking-wider my-0.5">

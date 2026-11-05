@@ -44,7 +44,7 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
   <!-- Custom CSS Styles with Cache Buster -->
-  <link rel="stylesheet" href="css/styles.css?v=20260825_night_and_perm_v1">
+  <link rel="stylesheet" href="css/styles.css?v=20261105_opacity30_v14">
 </head>
 <body class="bg-[#230905] text-slate-800 antialiased min-h-screen flex flex-col font-sans">
 
@@ -110,12 +110,12 @@
   <!-- ============================================== -->
   <!-- 🖥️ MAIN APP SHELL (DASHBOARD & MODULOS) -->
   <!-- ============================================== -->
-  <div id="app-shell" class="flex h-screen overflow-hidden hidden bg-[#fbfbf9]">
+  <div id="app-shell" class="flex h-screen overflow-hidden hidden bg-[#160503]">
     
     <!-- Backdrop Overlay for Mobile Drawer -->
     <div id="sidebar-backdrop" onclick="window.app.closeMobileSidebar()" class="fixed inset-0 bg-black/60 z-30 hidden lg:hidden backdrop-blur-xs transition-opacity"></div>
 
-    <!-- Sidebar Navigation (30% More Transparent with Glassmorphism) -->
+    <!-- Sidebar Navigation (Exact 30% Opacity with Glassmorphism) -->
     <aside id="sidebar" class="sidebar-translucent w-64 text-white flex flex-col justify-between p-3.5 fixed lg:static inset-y-0 left-0 z-40 transform -translate-x-full lg:translate-x-0 transition-all duration-300 shadow-2xl lg:shadow-none border-r border-[#742622]/40">
       <div>
         <!-- Logo & Branding with Collapse Toggle -->
@@ -258,7 +258,7 @@
     </aside>
 
     <!-- Main Content Area -->
-    <div class="flex-1 flex flex-col h-screen overflow-hidden">
+    <div class="flex-1 flex flex-col h-screen overflow-hidden bg-[#fbfbf9]">
       
       <!-- Topbar Header -->
       <header class="bg-white border-b border-slate-200/80 px-6 py-3 flex items-center justify-between z-30 shadow-xs">
@@ -1447,15 +1447,15 @@
   <div id="toast-container"></div>
 
   <!-- Application Scripts with Cache Buster -->
-  <script src="js/db.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
-  <script src="js/inventory.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
-  <script src="js/pos.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
-  <script src="js/deliveries.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
-  <script src="js/expenses.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
-  <script src="js/cash.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
-  <script src="js/reports.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
-  <script src="js/credits.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
-  <script src="js/budget.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
-  <script src="js/app.js?v=20261105_sidebar_and_mobile_opt_v12"></script>
+  <script src="js/db.js?v=20261105_opacity30_v14"></script>
+  <script src="js/inventory.js?v=20261105_opacity30_v14"></script>
+  <script src="js/pos.js?v=20261105_opacity30_v14"></script>
+  <script src="js/deliveries.js?v=20261105_opacity30_v14"></script>
+  <script src="js/expenses.js?v=20261105_opacity30_v14"></script>
+  <script src="js/cash.js?v=20261105_opacity30_v14"></script>
+  <script src="js/reports.js?v=20261105_opacity30_v14"></script>
+  <script src="js/credits.js?v=20261105_opacity30_v14"></script>
+  <script src="js/budget.js?v=20261105_opacity30_v14"></script>
+  <script src="js/app.js?v=20261105_opacity30_v14"></script>
 </body>
 </html>

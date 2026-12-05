@@ -748,220 +748,227 @@ class SikiDeliveries {
 
     const products = window.db.getProducts();
     const settings = window.db.getSettings();
-    const timeStr = d.createdAt ? new Date(d.createdAt).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }) : new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
-    const dateStr = d.createdAt ? new Date(d.createdAt).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }) : new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
 
-    // Separate items for Kitchen vs Bar
-    const cocinaItems = [];
-    const barraItems = [];
+    const fallbackPopupPrint = () => {
+      const timeStr = d.createdAt ? new Date(d.createdAt).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }) : new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+      const dateStr = d.createdAt ? new Date(d.createdAt).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }) : new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
 
-    d.items.forEach(it => {
-      const prod = products.find(p => p.id === it.productId);
-      const isBar = prod && (prod.categoryId === 'cat_3' || prod.categoryId === 'cat_4');
-      if (isBar) {
-        barraItems.push(it);
-      } else {
-        cocinaItems.push(it);
+      const cocinaItems = [];
+      const barraItems = [];
+
+      d.items.forEach(it => {
+        const prod = products.find(p => p.id === it.productId);
+        const isBar = prod && (prod.categoryId === 'cat_3' || prod.categoryId === 'cat_4');
+        if (isBar) {
+          barraItems.push(it);
+        } else {
+          cocinaItems.push(it);
+        }
+      });
+
+      let ticketsHTML = '';
+
+      if (cocinaItems.length > 0) {
+        const itemsList = cocinaItems.map(it => `
+          <div style="margin-bottom:6px;">
+            <div style="display:flex; justify-content:space-between; font-weight:900; font-size:16px; line-height:1.25;">
+              <span>[ ${it.quantity} ] ${String(it.name || '').toUpperCase()}</span>
+            </div>
+            ${it.notes ? `<div style="padding-left:12px; font-size:12.5px; font-weight:900; color:#000;">>>> NOTA: ${it.notes}</div>` : ''}
+          </div>
+        `).join('');
+
+        ticketsHTML += `
+          <div class="ticket-page" style="padding-bottom: 8px; margin-bottom: 8px; border-bottom: 2px dashed #000;">
+            <div class="text-center">
+              <div style="font-size:15px; font-weight:900; letter-spacing:1px;">*** COMANDA DE COCINA ***</div>
+              <div style="font-size:10px; font-weight:900;">${settings.restaurantName || 'SIKKI | GASTRO BAR'}</div>
+              <div style="font-size:16px; font-weight:900; margin:4px 0; border:2px solid #000; padding:4px;">[ ${d.deliveryNumber} ] - ${d.type.toUpperCase()}</div>
+            </div>
+            <div style="font-size:11px; font-weight:900; margin:4px 0;">
+              <div>HORA: ${timeStr} | FECHA: ${dateStr}</div>
+              <div>CLIENTE: ${d.customerName}</div>
+              ${d.type === 'Delivery' ? `<div>DIRECCIÓN: ${d.address} ${d.neighborhood ? `(${d.neighborhood})` : ''}</div>` : '<div>MODO: RETIRO EN BARRA</div>'}
+              ${d.notes ? `<div style="font-size:11px; font-weight:900; margin-top:2px; padding:2px 4px; border:1px solid #000;">OBS: ${d.notes}</div>` : ''}
+            </div>
+            <div class="border-top"></div>
+            <div style="font-weight:900; font-size:11px; margin-bottom:5px;">PLATOS AL FUEGO & COCINA:</div>
+            ${itemsList}
+            <div class="border-top"></div>
+            <div style="display:flex; justify-content:space-between; font-weight:900; font-size:12px;">
+              <span>TOTAL PLATOS COCINA:</span>
+              <span>${cocinaItems.reduce((a, i) => a + i.quantity, 0)} UNIDADES</span>
+            </div>
+          </div>
+        `;
       }
-    });
 
-    let ticketsHTML = '';
-
-    // 1. 🔥 COMANDA DE COCINA (Si hay platos de cocina/fuego)
-    if (cocinaItems.length > 0) {
-      const itemsList = cocinaItems.map(it => `
-        <div style="margin-bottom:6px;">
-          <div style="display:flex; justify-content:space-between; font-weight:900; font-size:13px;">
-            <span>[ ${it.quantity} ] ${it.name}</span>
+      if (barraItems.length > 0) {
+        const itemsList = barraItems.map(it => `
+          <div style="margin-bottom:6px;">
+            <div style="display:flex; justify-content:space-between; font-weight:900; font-size:16px; line-height:1.25;">
+              <span>[ ${it.quantity} ] ${String(it.name || '').toUpperCase()}</span>
+            </div>
+            ${it.notes ? `<div style="padding-left:12px; font-size:12.5px; font-weight:900; color:#000;">>>> NOTA: ${it.notes}</div>` : ''}
           </div>
-          ${it.notes ? `<div style="padding-left:12px; font-size:11px; font-weight:bold; color:#000;">>>> NOTA: ${it.notes}</div>` : ''}
+        `).join('');
+
+        ticketsHTML += `
+          <div class="ticket-page" style="padding-bottom: 8px; margin-bottom: 8px; border-bottom: 2px dashed #000;">
+            <div class="text-center">
+              <div style="font-size:15px; font-weight:900; letter-spacing:1px;">*** COMANDA DE BARRA ***</div>
+              <div style="font-size:10px; font-weight:900;">${settings.restaurantName || 'SIKKI | GASTRO BAR'}</div>
+              <div style="font-size:16px; font-weight:900; margin:4px 0; border:2px solid #000; padding:4px;">[ ${d.deliveryNumber} ] - ${d.type.toUpperCase()}</div>
+            </div>
+            <div style="font-size:11px; font-weight:900; margin:4px 0;">
+              <div>HORA: ${timeStr} | FECHA: ${dateStr}</div>
+              <div>CLIENTE: ${d.customerName}</div>
+              ${d.type === 'Delivery' ? `<div>DIRECCIÓN: ${d.address} ${d.neighborhood ? `(${d.neighborhood})` : ''}</div>` : '<div>MODO: RETIRO EN BARRA</div>'}
+              ${d.notes ? `<div style="font-size:11px; font-weight:900; margin-top:2px; padding:2px 4px; border:1px solid #000;">OBS: ${d.notes}</div>` : ''}
+            </div>
+            <div class="border-top"></div>
+            <div style="font-weight:900; font-size:11px; margin-bottom:5px;">CÓCTELES DE AUTOR & BEBIDAS:</div>
+            ${itemsList}
+            <div class="border-top"></div>
+            <div style="display:flex; justify-content:space-between; font-weight:900; font-size:12px;">
+              <span>TOTAL BEBIDAS BARRA:</span>
+              <span>${barraItems.reduce((a, i) => a + i.quantity, 0)} UNIDADES</span>
+            </div>
+          </div>
+        `;
+      }
+
+      const allItemsList = d.items.map(it => `
+        <div style="display:flex; justify-content:space-between; margin-bottom:4px; font-size:14.5px; font-weight:900; line-height:1.25;">
+          <span style="padding-right:6px;">${it.quantity}x ${String(it.name || '').toUpperCase()}</span>
+          <span style="white-space:nowrap;">${window.db.formatMoney(it.subtotal)}</span>
         </div>
+        ${it.notes ? `<div style="font-size:12px; font-weight:900; color:#000; padding-left:10px; margin-bottom:3px;">• ${it.notes}</div>` : ''}
       `).join('');
 
       ticketsHTML += `
-        <div class="ticket-page" style="padding-bottom: 8px; margin-bottom: 8px; border-bottom: 2px dashed #000;">
+        <div class="ticket-page" style="padding-bottom: 6px;">
           <div class="text-center">
-            <div style="font-size:15px; font-weight:900; letter-spacing:1px;">*** COMANDA DE COCINA ***</div>
-            <div style="font-size:10px; font-weight:bold;">${settings.restaurantName || 'SIKKI | GASTRO BAR'}</div>
-            <div style="font-size:16px; font-weight:900; margin:4px 0; border:2px solid #000; padding:4px;">[ ${d.deliveryNumber} ] - ${d.type.toUpperCase()}</div>
+            <div style="font-size:15px; font-weight:900;">${settings.restaurantName || 'SIKKI GASTRO BAR'}</div>
+            <div style="font-size:10px; font-weight:900;">"Nacidos del fuego, hechos para el antojo"</div>
+            <div style="font-size:11px; font-weight:900; margin-top:2px;">NIT: 901.482.910-4</div>
+            <div class="border-top"></div>
+            <div style="font-size:13px; font-weight:900;">RÓTULO DE DESPACHO & BOLSA</div>
+            <div style="font-size:16px; font-weight:900; margin:3px 0;">[ ${d.deliveryNumber} ] - ${d.type.toUpperCase()}</div>
           </div>
-          <div style="font-size:11px; margin:4px 0;">
-            <div><strong>HORA:</strong> ${timeStr} | <strong>FECHA:</strong> ${dateStr}</div>
-            <div><strong>CLIENTE:</strong> ${d.customerName}</div>
-            ${d.type === 'Delivery' ? `<div><strong>DIRECCIÓN:</strong> ${d.address} ${d.neighborhood ? `(${d.neighborhood})` : ''}</div>` : '<div><strong>MODO:</strong> RETIRO EN BARRA</div>'}
-            ${d.notes ? `<div style="font-size:11px; font-weight:bold; margin-top:2px; background:#eee; padding:2px 4px;">OBS: ${d.notes}</div>` : ''}
+
+          <div class="border-box">
+            <div>CLIENTE: ${d.customerName}</div>
+            <div>CELULAR: ${d.customerPhone || 'Sin celular'}</div>
+            ${d.type === 'Delivery' ? `
+              <div style="margin-top:3px;">DIRECCIÓN: ${d.address}</div>
+              <div>BARRIO: ${d.neighborhood || 'N/A'}</div>
+              <div>REF: ${d.reference || 'Ninguna'}</div>
+            ` : '<div>RETIRO: EN BARRA SIKKI</div>'}
           </div>
+
           <div class="border-top"></div>
-          <div style="font-weight:900; font-size:11px; margin-bottom:5px;">PLATOS AL FUEGO & COCINA:</div>
-          ${itemsList}
+          <div style="font-weight:900; margin-bottom:4px; font-size:11px;">DETALLE DE PRODUCTOS:</div>
+          ${allItemsList}
+
           <div class="border-top"></div>
-          <div style="display:flex; justify-content:space-between; font-weight:900; font-size:11px;">
-            <span>TOTAL PLATOS COCINA:</span>
-            <span>${cocinaItems.reduce((a, i) => a + i.quantity, 0)} UNIDADES</span>
+          <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:900;">
+            <span>Subtotal:</span>
+            <span>${window.db.formatMoney(d.subtotal)}</span>
+          </div>
+          ${d.deliveryFee > 0 ? `
+            <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:900;">
+              <span>Flete Domicilio:</span>
+              <span>${window.db.formatMoney(d.deliveryFee)}</span>
+            </div>
+          ` : ''}
+          <div style="display:flex; justify-content:space-between; font-size:14px; font-weight:900; margin-top:3px;">
+            <span>TOTAL A COBRAR:</span>
+            <span>${window.db.formatMoney(d.total)}</span>
+          </div>
+
+          <div class="border-box" style="margin-top:6px; font-size:11px; font-weight:900;">
+            <div>MÉTODO DE PAGO: ${d.paymentMethod}</div>
+            ${d.changeNeeded > 0 ? `
+              <div>PAGA CON: ${window.db.formatMoney(d.paymentWith)}</div>
+              <div>CAMBIO A LLEVAR: ${window.db.formatMoney(d.changeNeeded)}</div>
+            ` : '<div>CAMBIO: VALOR EXACTO</div>'}
+            <div>REPARTIDOR: ${d.driverName || 'Asignado'}</div>
+            <div>TIEMPO ESTIMADO: ${d.estimatedTime || '30-40 min'}</div>
+          </div>
+
+          ${d.notes ? `
+            <div style="font-size:11px; font-weight:900; margin-top:4px;">NOTAS: ${d.notes}</div>
+          ` : ''}
+
+          <div class="border-top"></div>
+          <div class="text-center" style="font-size:10px; font-weight:900;">
+            Hora salida: ${timeStr} - ¡Gracias por su compra!
           </div>
         </div>
       `;
-    }
 
-    // 2. 🍸 COMANDA DE BARRA (Si hay cócteles o bebidas)
-    if (barraItems.length > 0) {
-      const itemsList = barraItems.map(it => `
-        <div style="margin-bottom:6px;">
-          <div style="display:flex; justify-content:space-between; font-weight:900; font-size:13px;">
-            <span>[ ${it.quantity} ] ${it.name}</span>
-          </div>
-          ${it.notes ? `<div style="padding-left:12px; font-size:11px; font-weight:bold; color:#000;">>>> NOTA: ${it.notes}</div>` : ''}
-        </div>
-      `).join('');
-
-      ticketsHTML += `
-        <div class="ticket-page" style="padding-bottom: 8px; margin-bottom: 8px; border-bottom: 2px dashed #000;">
-          <div class="text-center">
-            <div style="font-size:15px; font-weight:900; letter-spacing:1px;">*** COMANDA DE BARRA ***</div>
-            <div style="font-size:10px; font-weight:bold;">${settings.restaurantName || 'SIKKI | GASTRO BAR'}</div>
-            <div style="font-size:16px; font-weight:900; margin:4px 0; border:2px solid #000; padding:4px;">[ ${d.deliveryNumber} ] - ${d.type.toUpperCase()}</div>
-          </div>
-          <div style="font-size:11px; margin:4px 0;">
-            <div><strong>HORA:</strong> ${timeStr} | <strong>FECHA:</strong> ${dateStr}</div>
-            <div><strong>CLIENTE:</strong> ${d.customerName}</div>
-            ${d.type === 'Delivery' ? `<div><strong>DIRECCIÓN:</strong> ${d.address} ${d.neighborhood ? `(${d.neighborhood})` : ''}</div>` : '<div><strong>MODO:</strong> RETIRO EN BARRA</div>'}
-            ${d.notes ? `<div style="font-size:11px; font-weight:bold; margin-top:2px; background:#eee; padding:2px 4px;">OBS: ${d.notes}</div>` : ''}
-          </div>
-          <div class="border-top"></div>
-          <div style="font-weight:900; font-size:11px; margin-bottom:5px;">CÓCTELES DE AUTOR & BEBIDAS:</div>
-          ${itemsList}
-          <div class="border-top"></div>
-          <div style="display:flex; justify-content:space-between; font-weight:900; font-size:11px;">
-            <span>TOTAL BEBIDAS BARRA:</span>
-            <span>${barraItems.reduce((a, i) => a + i.quantity, 0)} UNIDADES</span>
-          </div>
-        </div>
+      const printHTML = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="UTF-8">
+          <title>Comandas #${d.deliveryNumber} - Sikki Gastro Bar</title>
+          <style>
+            @page { size: auto; margin: 0; }
+            *, *::before, *::after { box-sizing: border-box; font-weight: 900 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            html, body {
+              margin: 0 auto;
+              padding: 0;
+              background: #fff;
+              color: #000;
+              font-family: Arial, 'Helvetica Neue', sans-serif;
+              font-weight: 900;
+              width: 72mm;
+              max-width: 72mm;
+              font-size: 11px;
+              line-height: 1.25;
+            }
+            .ticket-page {
+              width: 72mm;
+              max-width: 72mm;
+              margin: 0 auto;
+              padding: 2mm 1mm;
+              page-break-inside: avoid;
+              break-inside: avoid;
+            }
+            .ticket-page:not(:last-child) {
+              page-break-after: always;
+              break-after: page;
+            }
+            .ticket-page:last-child {
+              page-break-after: avoid;
+              break-after: avoid;
+            }
+            .text-center { text-align: center; }
+            .bold { font-weight: 900; }
+            .border-top { border-top: 1px dashed #000; margin: 5px 0; }
+            .border-box { border: 2px solid #000; padding: 4px; margin: 4px 0; border-radius: 4px; }
+          </style>
+        </head>
+        <body onload="window.print(); window.close();">
+          ${ticketsHTML}
+        </body>
+        </html>
       `;
-    }
 
-    // 3. 🛵 RÓTULO DE DESPACHO & BOLSA / CONTROL DE CAJA
-    const allItemsList = d.items.map(it => `
-      <div style="display:flex; justify-content:space-between; margin-bottom:3px; font-size:11px;">
-        <span><strong>${it.quantity}x</strong> ${it.name}</span>
-        <span>${window.db.formatMoney(it.subtotal)}</span>
-      </div>
-      ${it.notes ? `<div style="font-size:10px; color:#444; padding-left:10px;">• ${it.notes}</div>` : ''}
-    `).join('');
+      const printWin = window.open('', '_blank', 'width=380,height=650');
+      if (printWin) {
+        printWin.document.write(printHTML);
+        printWin.document.close();
+      }
+    };
 
-    ticketsHTML += `
-      <div class="ticket-page" style="padding-bottom: 6px;">
-        <div class="text-center">
-          <div style="font-size:15px; font-weight:bold;">${settings.restaurantName || 'SIKKI GASTRO BAR'}</div>
-          <div style="font-size:10px;">"Nacidos del fuego, hechos para el antojo"</div>
-          <div style="font-size:11px; margin-top:2px;">NIT: 901.482.910-4</div>
-          <div class="border-top"></div>
-          <div style="font-size:13px; font-weight:900;">RÓTULO DE DESPACHO & BOLSA</div>
-          <div style="font-size:16px; font-weight:900; margin:3px 0;">[ ${d.deliveryNumber} ] - ${d.type.toUpperCase()}</div>
-        </div>
-
-        <div class="border-box">
-          <div><strong>CLIENTE:</strong> ${d.customerName}</div>
-          <div><strong>CELULAR:</strong> ${d.customerPhone || 'Sin celular'}</div>
-          ${d.type === 'Delivery' ? `
-            <div style="margin-top:3px;"><strong>DIRECCIÓN:</strong> ${d.address}</div>
-            <div><strong>BARRIO:</strong> ${d.neighborhood || 'N/A'}</div>
-            <div><strong>REF:</strong> ${d.reference || 'Ninguna'}</div>
-          ` : '<div><strong>RETIRO:</strong> EN BARRA SIKKI</div>'}
-        </div>
-
-        <div class="border-top"></div>
-        <div style="font-weight:bold; margin-bottom:4px; font-size:11px;">DETALLE DE PRODUCTOS:</div>
-        ${allItemsList}
-
-        <div class="border-top"></div>
-        <div style="display:flex; justify-content:space-between; font-size:11px;">
-          <span>Subtotal:</span>
-          <span>${window.db.formatMoney(d.subtotal)}</span>
-        </div>
-        ${d.deliveryFee > 0 ? `
-          <div style="display:flex; justify-content:space-between; font-size:11px;">
-            <span>Flete Domicilio:</span>
-            <span>${window.db.formatMoney(d.deliveryFee)}</span>
-          </div>
-        ` : ''}
-        <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:900; margin-top:3px;">
-          <span>TOTAL A COBRAR:</span>
-          <span>${window.db.formatMoney(d.total)}</span>
-        </div>
-
-        <div class="border-box" style="margin-top:6px; font-size:11px;">
-          <div><strong>MÉTODO DE PAGO:</strong> ${d.paymentMethod}</div>
-          ${d.changeNeeded > 0 ? `
-            <div><strong>PAGA CON:</strong> ${window.db.formatMoney(d.paymentWith)}</div>
-            <div><strong>CAMBIO A LLEVAR:</strong> ${window.db.formatMoney(d.changeNeeded)}</div>
-          ` : '<div><strong>CAMBIO:</strong> VALOR EXACTO</div>'}
-          <div><strong>REPARTIDOR:</strong> ${d.driverName || 'Asignado'}</div>
-          <div><strong>TIEMPO ESTIMADO:</strong> ${d.estimatedTime || '30-40 min'}</div>
-        </div>
-
-        ${d.notes ? `
-          <div style="font-size:10px; margin-top:4px;"><strong>NOTAS:</strong> ${d.notes}</div>
-        ` : ''}
-
-        <div class="border-top"></div>
-        <div class="text-center" style="font-size:10px;">
-          Hora salida: ${timeStr} - ¡Gracias por su compra!
-        </div>
-      </div>
-    `;
-
-    const printHTML = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <title>Comandas #${d.deliveryNumber} - Sikki Gastro Bar</title>
-        <style>
-          @page { size: auto; margin: 0; }
-          *, *::before, *::after { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-          html, body {
-            margin: 0 auto;
-            padding: 0;
-            background: #fff;
-            color: #000;
-            font-family: 'Courier New', monospace;
-            width: 72mm;
-            max-width: 72mm;
-            font-size: 11px;
-            line-height: 1.25;
-          }
-          .ticket-page {
-            width: 72mm;
-            max-width: 72mm;
-            margin: 0 auto;
-            padding: 2mm 1mm;
-            page-break-inside: avoid;
-            break-inside: avoid;
-          }
-          .ticket-page:not(:last-child) {
-            page-break-after: always;
-            break-after: page;
-          }
-          .ticket-page:last-child {
-            page-break-after: avoid;
-            break-after: avoid;
-          }
-          .text-center { text-align: center; }
-          .bold { font-weight: bold; }
-          .border-top { border-top: 1px dashed #000; margin: 5px 0; }
-          .border-box { border: 2px solid #000; padding: 4px; margin: 4px 0; border-radius: 4px; }
-        </style>
-      </head>
-      <body onload="window.print(); window.close();">
-        ${ticketsHTML}
-      </body>
-      </html>
-    `;
-
-    const printWin = window.open('', '_blank', 'width=380,height=650');
-    if (printWin) {
-      printWin.document.write(printHTML);
-      printWin.document.close();
+    if (window.sikkiPrint) {
+      const tickets = window.sikkiPrint.buildDeliveryTickets({ d, settings, products });
+      window.sikkiPrint.sendDirect(tickets, fallbackPopupPrint);
+    } else {
+      fallbackPopupPrint();
     }
   }
 

@@ -1796,15 +1796,15 @@ class SikiPOS {
 
                 <div class="space-y-2 pt-2">
                   ${activeItems.length === 0 ? `
-                    <p class="text-center text-xs py-2">--- Sin ítems en esta comanda ---</p>
+                    <p class="text-center text-xs font-black py-2">--- Sin ítems en esta comanda ---</p>
                   ` : activeItems.map(item => `
                     <div class="text-xs">
                       <div class="flex items-start">
-                        <span class="w-12 font-black text-sm">[ ${item.quantity} ]</span>
-                        <span class="flex-1 font-black text-xs uppercase leading-tight">${item.name}</span>
+                        <span class="w-12 font-black text-base thermal-product-qty">[ ${item.quantity} ]</span>
+                        <span class="flex-1 font-black text-[15px] uppercase leading-tight thermal-product-name">${item.name}</span>
                       </div>
                       ${settings.printComandaNotes !== false && item.notes ? `
-                        <div class="pl-12 text-[11px] font-bold text-black pt-0.5">
+                        <div class="pl-12 text-xs font-black text-black pt-0.5 thermal-product-note">
                           >>> NOTA: ${item.notes}
                         </div>
                       ` : ''}
@@ -1821,7 +1821,7 @@ class SikiPOS {
                 </div>
               ` : ''}
 
-              <div class="text-center pt-2 text-[10px] font-bold border-t border-dashed border-black">
+              <div class="text-center pt-2 text-[10px] font-black border-t border-dashed border-black">
                 --- FIN DE COMANDA SIKKI ---
               </div>
 
@@ -1829,7 +1829,7 @@ class SikiPOS {
           </div>
 
           <div class="p-4 bg-white border-t border-slate-100 flex items-center gap-2 no-print">
-            <button type="button" onclick="window.print()" class="flex-1 py-3 bg-[#FFA841] hover:bg-[#ff9a24] text-[#230905] font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2">
+            <button type="button" onclick="window.pos.printComandaTicket()" class="flex-1 py-3 bg-[#FFA841] hover:bg-[#ff9a24] text-[#230905] font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2">
               <i data-lucide="printer" class="w-4 h-4 text-[#230905]"></i> Imprimir Comanda Térmica
             </button>
             <button type="button" onclick="document.getElementById('comanda-modal').remove()" class="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition">
@@ -1841,8 +1841,46 @@ class SikiPOS {
       </div>
     `;
 
+    this.lastComandaTicket = window.sikkiPrint ? window.sikkiPrint.buildComandaTicket({
+      target,
+      orderType: this.orderType,
+      tableOrRef: this.tableOrRef,
+      formattedTime,
+      formattedDate,
+      sellerName,
+      customerName: this.customerName,
+      items: activeItems,
+      totalDishes,
+      isReprint: false,
+      settings
+    }) : null;
+
     document.body.insertAdjacentHTML('beforeend', modalHTML);
     lucide.createIcons();
+  }
+
+  printComandaTicket() {
+    if (window.sikkiPrint && this.lastComandaTicket) {
+      window.sikkiPrint.sendDirect(this.lastComandaTicket, () => window.print());
+    } else {
+      window.print();
+    }
+  }
+
+  printPreReceiptTicket() {
+    if (window.sikkiPrint && this.lastPreReceiptTicket) {
+      window.sikkiPrint.sendDirect(this.lastPreReceiptTicket, () => window.print());
+    } else {
+      window.print();
+    }
+  }
+
+  printSaleReceiptTicket() {
+    if (window.sikkiPrint && this.lastSaleReceiptTicket) {
+      window.sikkiPrint.sendDirect(this.lastSaleReceiptTicket, () => window.print());
+    } else {
+      window.print();
+    }
   }
 
   // --- 🧾 PRE-CUENTA / TICKET DE MESA (Para Meseros y Bartenders) ---
@@ -1903,27 +1941,27 @@ class SikiPOS {
               </div>
 
               <!-- Ticket Info -->
-              <div class="py-2 border-b border-black/40 space-y-1 text-xs">
+              <div class="py-2 border-b border-black/40 space-y-1 text-xs font-bold">
                 <div class="text-center font-black text-xs uppercase py-1 bg-black/5 border border-black/30 rounded">
                   *** ESTADO DE CUENTA PROVISIONAL ***
                 </div>
-                <div class="flex justify-between font-bold">
+                <div class="flex justify-between font-black">
                   <span>UBICACIÓN:</span>
                   <span>${this.orderType} - ${this.tableOrRef}</span>
                 </div>
-                <div class="flex justify-between">
+                <div class="flex justify-between font-bold">
                   <span>FECHA Y HORA:</span>
                   <span>${formattedDate} ${formattedTime}</span>
                 </div>
                 ${hasRealCustomer ? `
-                  <div class="flex justify-between font-bold">
+                  <div class="flex justify-between font-black">
                     <span>CLIENTE:</span>
                     <span>${this.customerName.trim()}</span>
                   </div>
                 ` : ''}
-                <div class="flex justify-between">
+                <div class="flex justify-between font-bold">
                   <span>ATENDIDO POR:</span>
-                  <span class="font-bold">${sellerName}</span>
+                  <span class="font-black">${sellerName}</span>
                 </div>
               </div>
 
@@ -1934,15 +1972,15 @@ class SikiPOS {
                     <tr class="font-black uppercase border-b border-black pb-1 text-left">
                       <th class="w-10">CANT</th>
                       <th class="pl-1">DESCRIPCIÓN</th>
-                      <th class="text-right">TOTAL</th>
+                      <th class="w-20 text-right">TOTAL</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-black/20">
                     ${this.cart.map(item => `
                       <tr class="py-1">
-                        <td class="font-black align-top">${item.quantity}x</td>
-                        <td class="pl-1 font-bold align-top uppercase leading-tight">${item.name}</td>
-                        <td class="text-right font-black align-top">${window.db.formatMoney(item.subtotal)}</td>
+                        <td class="font-black text-sm align-top thermal-product-qty">${item.quantity}x</td>
+                        <td class="pl-1 font-black text-sm align-top uppercase leading-tight thermal-product-name">${item.name}</td>
+                        <td class="text-right font-black text-xs align-top thermal-product-price">${window.db.formatMoney(item.subtotal)}</td>
                       </tr>
                     `).join('')}
                   </tbody>
@@ -1950,13 +1988,13 @@ class SikiPOS {
               </div>
 
               <!-- Financial Breakdown -->
-              <div class="py-2 border-b border-black/40 space-y-1 text-xs">
-                <div class="flex justify-between">
+              <div class="py-2 border-b border-black/40 space-y-1 text-xs font-bold">
+                <div class="flex justify-between font-bold">
                   <span>SUBTOTAL:</span>
-                  <span class="font-bold">${window.db.formatMoney(subtotal)}</span>
+                  <span class="font-black">${window.db.formatMoney(subtotal)}</span>
                 </div>
                 ${discount > 0 ? `
-                  <div class="flex justify-between font-bold">
+                  <div class="flex justify-between font-black">
                     <span>DESCUENTO:</span>
                     <span>-${window.db.formatMoney(discount)}</span>
                   </div>
@@ -1972,19 +2010,19 @@ class SikiPOS {
               </div>
 
               <!-- Footer Warning -->
-              <div class="text-center pt-2 text-[9px] space-y-0.5">
-                <div class="font-bold uppercase">¡Gracias por visitarnos en Sikki Gastro Bar!</div>
-                <div class="font-bold text-black border-t border-black/30 pt-1">
+              <div class="text-center pt-2 text-[9px] font-bold space-y-0.5">
+                <div class="font-black uppercase">¡Gracias por visitarnos en Sikki Gastro Bar!</div>
+                <div class="font-black text-black border-t border-black/30 pt-1">
                   --- DOCUMENTO PROVISIONAL PARA PAGO ---
                 </div>
-                <div class="italic text-[8.5px]">No válido como factura de venta final</div>
+                <div class="italic font-bold text-[8.5px]">No válido como factura de venta final</div>
               </div>
 
             </div>
           </div>
 
           <div class="p-4 bg-white border-t border-slate-100 flex items-center gap-2 no-print">
-            <button type="button" onclick="window.print()" class="flex-1 py-3 bg-[#FFA841] hover:bg-[#ff9a24] text-[#230905] font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2">
+            <button type="button" onclick="window.pos.printPreReceiptTicket()" class="flex-1 py-3 bg-[#FFA841] hover:bg-[#ff9a24] text-[#230905] font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2">
               <i data-lucide="printer" class="w-4 h-4 text-[#230905]"></i> Imprimir Pre-Cuenta
             </button>
             <button type="button" onclick="document.getElementById('receipt-modal').remove()" class="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition">
@@ -1995,6 +2033,23 @@ class SikiPOS {
         </div>
       </div>
     `;
+
+    this.lastPreReceiptTicket = window.sikkiPrint ? window.sikkiPrint.buildPreReceiptTicket({
+      orderType: this.orderType,
+      tableOrRef: this.tableOrRef,
+      formattedDate,
+      formattedTime,
+      customerName: this.customerName,
+      sellerName,
+      items: this.cart,
+      subtotal,
+      discount,
+      tip,
+      tipPercent: this.tipPercent || 10,
+      isCustomTip: this.customTipAmount !== null && this.customTipAmount !== undefined,
+      totalWithTip,
+      settings
+    }) : null;
 
     document.body.insertAdjacentHTML('beforeend', modalHTML);
     lucide.createIcons();
@@ -2716,8 +2771,8 @@ class SikiPOS {
 
     this.showToast(`💰 Pago de ${this.tableOrRef} registrado exitosamente ($ ${window.db.formatMoney(total)}). La mesa permanece en estado 'Cobrada' pendiente de cierre por Admin.`, 'success');
 
-    // Show Customer Receipt
-    this.showReceiptModal(paymentInfo);
+    // Show Customer Receipt (auto-print silently if configured)
+    this.showReceiptModal(paymentInfo, true);
   }
 
   // --- ❌ QUITAR / MODIFICAR PROPINA DESPUÉS DE HABER COBRADO O EN CARRITO ---
@@ -2957,7 +3012,7 @@ class SikiPOS {
   }
 
   // --- FINAL SALE THERMAL RECEIPT (PURE MONOCHROME 80mm/58mm) ---
-  showReceiptModal(sale) {
+  showReceiptModal(sale, autoPrintOnOpen = false) {
     const settings = window.db.getSettings();
     const formattedDate = new Date(sale.date).toLocaleString('es-CO', {
       dateStyle: 'medium',
@@ -3005,25 +3060,25 @@ class SikiPOS {
               </div>
 
               <!-- Ticket Info -->
-              <div class="py-2 border-b border-black/40 space-y-1 text-xs">
+              <div class="py-2 border-b border-black/40 space-y-1 text-xs font-bold">
                 <div class="flex justify-between font-black">
                   <span>FACTURA N°:</span>
                   <span>${sale.saleNumber}</span>
                 </div>
-                <div class="flex justify-between">
+                <div class="flex justify-between font-bold">
                   <span>FECHA:</span>
                   <span>${formattedDate}</span>
                 </div>
                 ${settings.printReceiptCustomer !== false && sale.customerName && sale.customerName.trim() !== '' && sale.customerName.trim().toLowerCase() !== 'cliente general' ? `
-                  <div class="flex justify-between font-bold">
+                  <div class="flex justify-between font-black">
                     <span>CLIENTE:</span>
                     <span>${sale.customerName.trim()}</span>
                   </div>
                 ` : ''}
                 ${settings.printReceiptWaiter !== false ? `
-                  <div class="flex justify-between">
+                  <div class="flex justify-between font-bold">
                     <span>ATENDIDO POR:</span>
-                    <span class="font-bold">${sale.sellerName || 'Paula Peñaranda'}</span>
+                    <span class="font-black">${sale.sellerName || 'Paula Peñaranda'}</span>
                   </div>
                 ` : ''}
               </div>
@@ -3035,15 +3090,15 @@ class SikiPOS {
                     <tr class="font-black uppercase border-b border-black pb-1 text-left">
                       <th class="w-10">CANT</th>
                       <th class="pl-1">DESCRIPCIÓN</th>
-                      <th class="text-right">TOTAL</th>
+                      <th class="w-20 text-right">TOTAL</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-black/20">
                     ${sale.items.map(item => `
                       <tr class="py-1">
-                        <td class="font-black align-top">${item.quantity}x</td>
-                        <td class="pl-1 font-bold align-top uppercase leading-tight">${item.name}</td>
-                        <td class="text-right font-black align-top">${window.db.formatMoney(item.subtotal)}</td>
+                        <td class="font-black text-sm align-top thermal-product-qty">${item.quantity}x</td>
+                        <td class="pl-1 font-black text-sm align-top uppercase leading-tight thermal-product-name">${item.name}</td>
+                        <td class="text-right font-black text-xs align-top thermal-product-price">${window.db.formatMoney(item.subtotal)}</td>
                       </tr>
                     `).join('')}
                   </tbody>
@@ -3051,13 +3106,13 @@ class SikiPOS {
               </div>
 
               <!-- Financial Breakdown -->
-              <div class="py-2 border-b border-black/40 space-y-1 text-xs">
-                <div class="flex justify-between">
+              <div class="py-2 border-b border-black/40 space-y-1 text-xs font-bold">
+                <div class="flex justify-between font-bold">
                   <span>SUBTOTAL:</span>
-                  <span class="font-bold">${window.db.formatMoney(sale.subtotal)}</span>
+                  <span class="font-black">${window.db.formatMoney(sale.subtotal)}</span>
                 </div>
                 ${sale.discount > 0 ? `
-                  <div class="flex justify-between font-bold">
+                  <div class="flex justify-between font-black">
                     <span>DESCUENTO:</span>
                     <span>-${window.db.formatMoney(sale.discount)}</span>
                   </div>
@@ -3074,30 +3129,30 @@ class SikiPOS {
                 </div>
 
                 ${settings.printReceiptSplit !== false && sale.splitCount > 1 ? `
-                  <div class="text-[10px] font-bold text-right pt-0.5">
+                  <div class="text-[10px] font-black text-right pt-0.5">
                     (Dividido entre ${sale.splitCount} pers: ${window.db.formatMoney(Math.ceil(sale.total / sale.splitCount))} c/u)
                   </div>
                 ` : ''}
               </div>
 
               <!-- Payment Details -->
-              <div class="py-2 space-y-1 text-xs border-b border-black/40">
-                <div class="flex justify-between font-bold">
+              <div class="py-2 space-y-1 text-xs font-bold border-b border-black/40">
+                <div class="flex justify-between font-black">
                   <span>MÉTODO DE PAGO:</span>
                   <span class="uppercase">${sale.paymentMethod}</span>
                 </div>
 
                 ${sale.mixedDetails ? `
-                  <div class="flex justify-between pl-2">
+                  <div class="flex justify-between pl-2 font-bold">
                     <span>• Efectivo:</span>
                     <span class="font-black">${window.db.formatMoney(sale.mixedDetails.cash)}</span>
                   </div>
-                  <div class="flex justify-between pl-2">
+                  <div class="flex justify-between pl-2 font-bold">
                     <span>• ${sale.mixedDetails.digitalType}:</span>
                     <span class="font-black">${window.db.formatMoney(sale.mixedDetails.digital)}</span>
                   </div>
                   ${sale.mixedDetails.cashReceived > sale.mixedDetails.cash ? `
-                    <div class="flex justify-between pt-1 border-t border-black/20">
+                    <div class="flex justify-between pt-1 border-t border-black/20 font-bold">
                       <span>EFECTIVO ENTREGADO:</span>
                       <span>${window.db.formatMoney(sale.mixedDetails.cashReceived)}</span>
                     </div>
@@ -3107,7 +3162,7 @@ class SikiPOS {
                     </div>
                   ` : ''}
                 ` : sale.paymentMethod === 'Efectivo' ? `
-                  <div class="flex justify-between">
+                  <div class="flex justify-between font-bold">
                     <span>EFECTIVO RECIBIDO:</span>
                     <span>${window.db.formatMoney(sale.amountPaid)}</span>
                   </div>
@@ -3119,26 +3174,26 @@ class SikiPOS {
               </div>
 
               ${settings.printPaymentInfoReceipt !== false && (settings.nequiPhone || settings.daviplataPhone) ? `
-                <div class="py-1 text-center text-[9px] border-b border-black/30">
-                  <span class="font-bold">📱 Nequi / Daviplata: ${settings.nequiPhone || settings.daviplataPhone}</span>
-                  ${settings.nequiName ? `<span class="block">Titular: ${settings.nequiName}</span>` : ''}
+                <div class="py-1 text-center text-[9px] font-bold border-b border-black/30">
+                  <span class="font-black">📱 Nequi / Daviplata: ${settings.nequiPhone || settings.daviplataPhone}</span>
+                  ${settings.nequiName ? `<span class="block font-bold">Titular: ${settings.nequiName}</span>` : ''}
                 </div>
               ` : ''}
 
               <!-- Footer -->
-              <div class="text-center pt-2 text-[10px] space-y-0.5">
+              <div class="text-center pt-2 text-[10px] font-bold space-y-0.5">
                 ${settings.printReceiptFooter !== false ? `
-                  <div class="font-bold uppercase">${settings.ticketFooter || '¡Gracias por visitarnos en Sikki Gastro Bar!'}</div>
-                  <div class="italic">Nacidos del fuego, hechos para el antojo.</div>
+                  <div class="font-black uppercase">${settings.ticketFooter || '¡Gracias por visitarnos en Sikki Gastro Bar!'}</div>
+                  <div class="italic font-bold">Nacidos del fuego, hechos para el antojo.</div>
                 ` : ''}
-                <div class="pt-1 font-mono text-[9px]">--- CONTROL INTERNO GASTRO BAR ---</div>
+                <div class="pt-1 font-bold text-[9px]">--- CONTROL INTERNO GASTRO BAR ---</div>
               </div>
 
             </div>
           </div>
 
           <div class="p-4 bg-white border-t border-slate-100 flex items-center gap-2 no-print">
-            <button type="button" onclick="window.print()" class="flex-1 py-3 bg-[#FFA841] hover:bg-[#ff9a24] text-[#230905] font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2">
+            <button type="button" onclick="window.pos.printSaleReceiptTicket()" class="flex-1 py-3 bg-[#FFA841] hover:bg-[#ff9a24] text-[#230905] font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2">
               <i data-lucide="printer" class="w-4 h-4 text-[#230905]"></i> Imprimir Recibo Térmico
             </button>
             <button type="button" onclick="document.getElementById('receipt-modal').remove()" class="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition">
@@ -3150,8 +3205,18 @@ class SikiPOS {
       </div>
     `;
 
+    this.lastSaleReceiptTicket = window.sikkiPrint ? window.sikkiPrint.buildSaleReceiptTicket({
+      sale,
+      formattedDate,
+      settings
+    }) : null;
+
     document.body.insertAdjacentHTML('beforeend', modalHTML);
     lucide.createIcons();
+
+    if (autoPrintOnOpen && settings.autoPrintTicket) {
+      setTimeout(() => this.printSaleReceiptTicket(), 150);
+    }
   }
 
   // --- SALES HISTORY VIEW (AUDITORÍA, ANULACIÓN, FILTROS Y DIAGRAMA CIRCULAR) ---
@@ -3822,15 +3887,15 @@ class SikiPOS {
 
                 <div class="space-y-2 pt-2">
                   ${activeItems.length === 0 ? `
-                    <p class="text-center text-xs py-2">--- Sin ítems en esta área ---</p>
+                    <p class="text-center text-xs font-black py-2">--- Sin ítems en esta área ---</p>
                   ` : activeItems.map(item => `
                     <div class="text-xs">
                       <div class="flex items-start">
-                        <span class="w-12 font-black text-sm">[ ${item.quantity} ]</span>
-                        <span class="flex-1 font-black text-xs uppercase leading-tight">${item.name}</span>
+                        <span class="w-12 font-black text-base thermal-product-qty">[ ${item.quantity} ]</span>
+                        <span class="flex-1 font-black text-[15px] uppercase leading-tight thermal-product-name">${item.name}</span>
                       </div>
                       ${item.notes ? `
-                        <div class="pl-12 text-[11px] font-bold text-black pt-0.5">
+                        <div class="pl-12 text-xs font-black text-black pt-0.5 thermal-product-note">
                           >>> NOTA: ${item.notes}
                         </div>
                       ` : ''}
@@ -3844,7 +3909,7 @@ class SikiPOS {
                 <span class="text-sm font-black">${totalDishes} UNIDADES</span>
               </div>
 
-              <div class="text-center pt-2 text-[10px] font-bold border-t border-dashed border-black">
+              <div class="text-center pt-2 text-[10px] font-black border-t border-dashed border-black">
                 --- COPIA DE AUDITORÍA SIKKI ---
               </div>
 
@@ -3852,7 +3917,7 @@ class SikiPOS {
           </div>
 
           <div class="p-4 bg-white border-t border-slate-100 flex items-center gap-2 no-print">
-            <button type="button" onclick="window.print()" class="flex-1 py-3 bg-[#FFA841] hover:bg-[#ff9a24] text-[#230905] font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2">
+            <button type="button" onclick="window.pos.printComandaTicket()" class="flex-1 py-3 bg-[#FFA841] hover:bg-[#ff9a24] text-[#230905] font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2">
               <i data-lucide="printer" class="w-4 h-4 text-[#230905]"></i> Imprimir Comanda Térmica
             </button>
             <button type="button" onclick="document.getElementById('comanda-modal').remove()" class="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition">
@@ -3863,6 +3928,21 @@ class SikiPOS {
         </div>
       </div>
     `;
+
+    this.lastComandaTicket = window.sikkiPrint ? window.sikkiPrint.buildComandaTicket({
+      target,
+      orderType: sale.type,
+      tableOrRef: sale.tableOrRef,
+      formattedTime,
+      formattedDate,
+      sellerName: sale.sellerName,
+      customerName: sale.customerName,
+      items: activeItems,
+      totalDishes,
+      isReprint: true,
+      saleNumber: sale.saleNumber,
+      settings
+    }) : null;
 
     document.body.insertAdjacentHTML('beforeend', modalHTML);
     lucide.createIcons();

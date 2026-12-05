@@ -1263,6 +1263,7 @@ class SikiApp {
     const currencyInput = document.getElementById('setting-currency');
     const footerInput = document.getElementById('setting-ticket-footer');
     const autoPrintInput = document.getElementById('setting-autoprint');
+    const directPrintInput = document.getElementById('setting-directprint');
 
     if (nameInput) nameInput.value = settings.restaurantName || '';
     if (sloganInput) sloganInput.value = settings.slogan || '';
@@ -1272,6 +1273,7 @@ class SikiApp {
     if (currencyInput) currencyInput.value = settings.currency || '$ COP';
     if (footerInput) footerInput.value = settings.ticketFooter || '';
     if (autoPrintInput) autoPrintInput.checked = !!settings.autoPrintTicket;
+    if (directPrintInput) directPrintInput.checked = settings.directSilentPrint !== false;
 
     // 💳 Cuentas de Transferencia & Medios de Pago Digitales
     const nequiPhoneInput = document.getElementById('setting-nequi-phone');
@@ -1388,6 +1390,7 @@ class SikiApp {
           currency: document.getElementById('setting-currency').value.trim() || '$ COP',
           ticketFooter: document.getElementById('setting-ticket-footer').value.trim(),
           autoPrintTicket: document.getElementById('setting-autoprint').checked,
+          directSilentPrint: document.getElementById('setting-directprint') ? document.getElementById('setting-directprint').checked : true,
 
           // 💳 Medios de Pago Digitales & Transferencia
           nequiPhone: document.getElementById('setting-nequi-phone') ? document.getElementById('setting-nequi-phone').value.trim() : '300 123 4567',

@@ -139,6 +139,8 @@ const DEFAULT_SETTINGS = {
   ticketFooter: '¡Gracias por visitarnos en Sikki Gastro Bar!',
   lowStockThreshold: 5,
   autoPrintTicket: false,
+  directSilentPrint: true,
+  printerName: 'POSPrinter POS80',
   
   // 🧾 Thermal Print Options - Customer Receipts
   printReceiptLogo: true,

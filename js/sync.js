@@ -139,22 +139,40 @@ class SikiSyncEngine {
     }
 
     this.setStatus(true);
+    this.loadNetworkInfo();
     this.startRealtime();
     return true;
+  }
+
+  async loadNetworkInfo() {
+    const info = await this.fetchJson('/api/network-info', { method: 'GET' }, 2000);
+    if (info && info.ok && info.primaryUrl) {
+      this.lanUrl = info.primaryUrl;
+      this.setStatus(this.connected);
+    }
   }
 
   setStatus(isOnline) {
     this.connected = !!isOnline;
     const badges = document.querySelectorAll('.sync-status-badge');
+    const urlText = this.lanUrl ? ` • Celular: ${this.lanUrl}` : '';
     badges.forEach(el => {
       if (isOnline) {
-        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>En Vivo</span>`;
-        el.className = 'sync-status-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
-        el.title = 'Sincronizado en tiempo real con el servidor del PC';
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>En Vivo${this.lanUrl ? ` (${this.lanUrl.replace('http://', '')})` : ''}</span>`;
+        el.className = 'sync-status-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer hover:bg-emerald-100 transition';
+        el.title = `Sincronizado en tiempo real${urlText} (Clic para copiar enlace del celular)`;
+        el.onclick = () => {
+          const url = this.lanUrl || window.location.origin;
+          if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+          if (window.app && window.app.showToast) {
+            window.app.showToast(`📱 Enlace para abrir en celular: ${url}`, 'info');
+          }
+        };
       } else {
         el.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>Local</span>`;
         el.className = 'sync-status-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200';
         el.title = 'Sin conexión en tiempo real al servidor del PC';
+        el.onclick = null;
       }
     });
   }

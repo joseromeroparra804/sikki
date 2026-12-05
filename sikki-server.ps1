@@ -18,6 +18,7 @@ using System.Drawing.Printing;
 using System.Drawing.Text;
 using System.IO;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
@@ -194,7 +195,9 @@ public class SikkiServer
         pingThread.Start();
 
         string activePrinter = ResolveTargetPrinter(_defaultPrinter);
-        Console.WriteLine("SERVER_READY: http://192.168.1.8:" + _port + " | PRINTER: " + activePrinter + " | DB_VERSION: " + _version);
+        var ips = GetLocalLanIps();
+        string primaryUrl = ips.Count > 0 ? ("http://" + ips[0] + ":" + _port) : ("http://localhost:" + _port);
+        Console.WriteLine("SERVER_READY: " + primaryUrl + " | PRINTER: " + activePrinter + " | DB_VERSION: " + _version);
 
         try
         {
@@ -337,6 +340,20 @@ public class SikkiServer
                 {
                     _sseClients.Add(sw);
                 }
+                return;
+            }
+
+            if (path == "/api/network-info" && method == "GET")
+            {
+                var ips = GetLocalLanIps();
+                string primaryUrl = ips.Count > 0 ? ("http://" + ips[0] + ":" + _port) : ("http://localhost:" + _port);
+                SendJson(stream, 200, "OK", new Dictionary<string, object>
+                {
+                    { "ok", true },
+                    { "port", _port },
+                    { "ips", ips },
+                    { "primaryUrl", primaryUrl }
+                });
                 return;
             }
 
@@ -1021,6 +1038,38 @@ public class SikkiServer
     {
         if (dict == null || !dict.ContainsKey(key)) return null;
         return dict[key] as IList;
+    }
+
+    private static List<string> GetLocalLanIps()
+    {
+        var wifiIps = new List<string>();
+        var otherIps = new List<string>();
+        try
+        {
+            foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
+                string desc = (ni.Description + " " + ni.Name).ToLowerInvariant();
+                if (desc.Contains("virtual") || desc.Contains("vethernet") || desc.Contains("hyper-v") || desc.Contains("vmware")) continue;
+
+                foreach (UnicastIPAddressInformation ip in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (ip.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                    string s = ip.Address.ToString();
+                    if (s.StartsWith("127.") || s.StartsWith("169.254.")) continue;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 || desc.Contains("wi-fi") || desc.Contains("wifi"))
+                        wifiIps.Add(s);
+                    else
+                        otherIps.Add(s);
+                }
+            }
+        }
+        catch { }
+        var combined = new List<string>();
+        combined.AddRange(wifiIps);
+        combined.AddRange(otherIps);
+        return combined;
     }
 }
 '@

@@ -1531,11 +1531,59 @@ class SikiApp {
       }
     }, 3500);
   }
+
+  handleRemoteSync(changedKeys = []) {
+    if (!Array.isArray(changedKeys) || changedKeys.length === 0) return;
+
+    this.updateActiveCashBadge();
+
+    if (changedKeys.includes('siki_deliveries') && window.deliveries && typeof window.deliveries.updatePendingBadge === 'function') {
+      window.deliveries.updatePendingBadge();
+    }
+
+    if (changedKeys.includes('siki_settings')) {
+      const settings = window.db.getSettings();
+      document.querySelectorAll('.brand-restaurant-name').forEach(el => {
+        el.innerText = settings.restaurantName || 'Sikki | Gastro Bar';
+      });
+    }
+
+    const hasModal = !!document.querySelector('.modal-backdrop');
+
+    if (this.currentView === 'pos' && window.pos && typeof window.pos.handleRemoteSync === 'function') {
+      window.pos.handleRemoteSync(changedKeys);
+    } else if (this.currentView === 'dashboard') {
+      this.renderDashboardOverview();
+      if (!hasModal && window.reports) window.reports.render();
+    } else if (this.currentView === 'deliveries' && !hasModal && window.deliveries) {
+      window.deliveries.render();
+    } else if (this.currentView === 'sales' && !hasModal && window.pos) {
+      const salesContainer = document.getElementById('sales-history-table-container');
+      if (salesContainer) window.pos.renderSalesHistory(salesContainer);
+    } else if (this.currentView === 'cash' && !hasModal && window.cash) {
+      window.cash.render();
+    } else if (this.currentView === 'expenses' && !hasModal && window.expenses) {
+      window.expenses.render();
+    } else if (this.currentView === 'inventory' && !hasModal && window.inventory) {
+      window.inventory.render();
+    } else if (this.currentView === 'reports' && !hasModal && window.reports) {
+      window.reports.render();
+    } else if (this.currentView === 'credits' && !hasModal && window.credits) {
+      window.credits.render();
+    } else if (this.currentView === 'budget' && !hasModal && window.budget) {
+      window.budget.render();
+    } else if (this.currentView === 'users' && !hasModal) {
+      this.renderUsersView();
+    }
+  }
 }
 
 // Global App instance
 window.app = new SikiApp();
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  if (window.sikkiSync && typeof window.sikkiSync.bootstrap === 'function') {
+    await window.sikkiSync.bootstrap();
+  }
   window.app.init();
 });

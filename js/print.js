@@ -8,14 +8,20 @@ class SikiPrinter {
     this.isPrinting = false;
   }
 
+  isMobileDevice() {
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+  }
+
   getPrintEndpoints() {
     const endpoints = [];
     if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
       endpoints.push(`${window.location.origin}/api/print`);
     }
-    const localUrl = 'http://127.0.0.1:8080/api/print';
-    if (!endpoints.includes(localUrl)) {
-      endpoints.push(localUrl);
+    if (!this.isMobileDevice()) {
+      const localUrl = 'http://127.0.0.1:8080/api/print';
+      if (!endpoints.includes(localUrl)) {
+        endpoints.push(localUrl);
+      }
     }
     return endpoints;
   }
@@ -45,10 +51,11 @@ class SikiPrinter {
       tickets: Array.isArray(tickets) ? tickets : [tickets]
     };
 
+    let lastError = '';
     try {
       for (const endpoint of this.getPrintEndpoints()) {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 3000);
+        const timer = setTimeout(() => controller.abort(), 8000);
         try {
           const res = await fetch(endpoint, {
             method: 'POST',
@@ -58,19 +65,26 @@ class SikiPrinter {
           });
           clearTimeout(timer);
 
-          if (res.ok) {
-            const data = await res.json();
-            if (data && data.ok) {
-              this.showToast(`🖨️ Impreso directo en ${data.printer || 'POSPrinter POS80'}`, 'success');
-              return { printedDirectly: true, data };
-            }
+          const data = await res.json().catch(() => null);
+          if (res.ok && data && data.ok) {
+            this.showToast(`🖨️ Impreso directo en ${data.printer || 'POSPrinter POS80'}`, 'success');
+            return { printedDirectly: true, data };
+          }
+          if (data && data.error) {
+            lastError = data.error;
           }
         } catch (err) {
           clearTimeout(timer);
+          lastError = err && err.message ? err.message : 'Error de red';
         }
       }
 
-      // Fallback to browser print if local print bridge is unavailable
+      if (this.isMobileDevice()) {
+        this.showToast(`⚠️ No se pudo imprimir en el PC${lastError ? ` (${lastError})` : ''}. Abre Sikki desde la IP local del PC en la misma red Wi-Fi.`, 'error');
+        return { printedDirectly: false, reason: 'mobile_unreachable', error: lastError };
+      }
+
+      // Fallback to desktop browser print if local print bridge is unavailable
       if (typeof fallbackFn === 'function') {
         this.showToast('Puente de impresión directa no detectado; abriendo vista de impresión...', 'warning');
         fallbackFn();

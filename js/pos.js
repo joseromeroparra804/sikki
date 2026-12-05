@@ -191,6 +191,28 @@ class SikiPOS {
     this.renderCart();
   }
 
+  handleRemoteSync(changedKeys = []) {
+    const tablesChanged = changedKeys.includes('siki_open_tabs') || changedKeys.includes('siki_tables');
+    const catalogChanged = changedKeys.includes('siki_products') || changedKeys.includes('siki_categories');
+
+    if (tablesChanged) {
+      this.renderTablesPillBar();
+      const hasOpenModal = !!document.querySelector('.modal-backdrop');
+      const typingCustomer = document.activeElement && document.activeElement.id === 'pos-customer-input';
+      if (!hasOpenModal && !typingCustomer) {
+        this.loadActiveTabForCurrentTable();
+        this.populateWaiterSelect();
+        this.renderCart();
+        this.updateLiveTableTimerDisplay();
+      }
+    }
+
+    if (catalogChanged) {
+      this.renderCategoriesBar();
+      this.renderProductGrid();
+    }
+  }
+
   // --- 🪑 TABLE SELECTION & OPEN TABS (MODERN MINIMALIST BISTRO PILLS) ---
   renderTablesPillBar() {
     const container = document.getElementById('pos-tables-pill-bar');

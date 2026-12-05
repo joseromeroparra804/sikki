@@ -3,615 +3,1029 @@ param(
     [string]$PrinterName = "POSPrinter POS80"
 )
 
-Add-Type -AssemblyName System.Drawing
-
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 if ([string]::IsNullOrWhiteSpace($root)) {
     $root = "c:\Users\e\Documents\sikki"
 }
 
-$mimeTypes = @{
-    ".html" = "text/html; charset=utf-8"
-    ".css"  = "text/css; charset=utf-8"
-    ".js"   = "application/javascript; charset=utf-8"
-    ".json" = "application/json; charset=utf-8"
-    ".png"  = "image/png"
-    ".jpg"  = "image/jpeg"
-    ".jpeg" = "image/jpeg"
-    ".svg"  = "image/svg+xml"
-    ".ico"  = "image/x-icon"
-    ".webp" = "image/webp"
-}
+$csharpSource = @'
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Printing;
+using System.Drawing.Text;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
 
-function Resolve-TargetPrinter {
-    param([string]$PreferredName)
-    $installed = [System.Drawing.Printing.PrinterSettings]::InstalledPrinters
-    if (-not [string]::IsNullOrWhiteSpace($PreferredName)) {
-        foreach ($p in $installed) {
-            if ($p -eq $PreferredName) { return $p }
+public class SikkiServer
+{
+    private readonly string _rootPath;
+    private readonly string _dbFilePath;
+    private readonly string _defaultPrinter;
+    private readonly int _port;
+
+    private readonly object _dbLock = new object();
+    private readonly object _printLock = new object();
+    private readonly object _sseLock = new object();
+
+    private long _version = 0;
+    private string _updatedAt = "";
+    private Dictionary<string, object> _keys = new Dictionary<string, object>();
+    private readonly List<StreamWriter> _sseClients = new List<StreamWriter>();
+
+    private static readonly Dictionary<string, string> MimeTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        { ".html", "text/html; charset=utf-8" },
+        { ".css",  "text/css; charset=utf-8" },
+        { ".js",   "application/javascript; charset=utf-8" },
+        { ".json", "application/json; charset=utf-8" },
+        { ".png",  "image/png" },
+        { ".jpg",  "image/jpeg" },
+        { ".jpeg", "image/jpeg" },
+        { ".svg",  "image/svg+xml" },
+        { ".ico",  "image/x-icon" },
+        { ".webp", "image/webp" }
+    };
+
+    public SikkiServer(string rootPath, int port, string defaultPrinter)
+    {
+        _rootPath = Path.GetFullPath(rootPath);
+        string dataDir = Path.Combine(_rootPath, "data");
+        Directory.CreateDirectory(dataDir);
+        _dbFilePath = Path.Combine(dataDir, "sikki-db.json");
+        _port = port;
+        _defaultPrinter = defaultPrinter;
+        LoadDbFromDisk();
+    }
+
+    private static JavaScriptSerializer CreateSerializer()
+    {
+        var js = new JavaScriptSerializer();
+        js.MaxJsonLength = int.MaxValue;
+        js.RecursionLimit = 200;
+        return js;
+    }
+
+    private void LoadDbFromDisk()
+    {
+        lock (_dbLock)
+        {
+            if (!File.Exists(_dbFilePath)) return;
+            try
+            {
+                string raw = File.ReadAllText(_dbFilePath, Encoding.UTF8);
+                if (string.IsNullOrWhiteSpace(raw)) return;
+                var obj = CreateSerializer().DeserializeObject(raw) as Dictionary<string, object>;
+                if (obj == null) return;
+                if (obj.ContainsKey("version") && obj["version"] != null)
+                {
+                    _version = Convert.ToInt64(obj["version"]);
+                }
+                if (obj.ContainsKey("updatedAt") && obj["updatedAt"] != null)
+                {
+                    _updatedAt = Convert.ToString(obj["updatedAt"]);
+                }
+                if (obj.ContainsKey("keys") && obj["keys"] is Dictionary<string, object>)
+                {
+                    _keys = (Dictionary<string, object>)obj["keys"];
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("[DB LOAD WARN] " + ex.Message);
+            }
         }
     }
-    foreach ($p in $installed) {
-        if ($p -match "POS|80|58|Thermal|Termica|XP-|Xprinter|Epson") { return $p }
+
+    private void SaveDbToDiskLocked()
+    {
+        try
+        {
+            var snapshot = new Dictionary<string, object>
+            {
+                { "version", _version },
+                { "updatedAt", _updatedAt },
+                { "keys", _keys }
+            };
+            string json = CreateSerializer().Serialize(snapshot);
+            string tmp = _dbFilePath + ".tmp";
+            File.WriteAllText(tmp, json, Encoding.UTF8);
+            if (File.Exists(_dbFilePath))
+            {
+                File.Copy(tmp, _dbFilePath, true);
+                File.Delete(tmp);
+            }
+            else
+            {
+                File.Move(tmp, _dbFilePath);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("[DB SAVE ERR] " + ex.Message);
+        }
     }
-    $fallback = New-Object System.Drawing.Printing.PrinterSettings
-    return $fallback.PrinterName
-}
 
-function Render-SikkiTicket {
-    param(
-        [System.Drawing.Graphics]$G,
-        [psobject]$Ticket,
-        [bool]$MeasureOnly,
-        [string]$RootPath
-    )
+    private void BroadcastSse(long version, string[] changedKeys, string clientId)
+    {
+        var payload = new Dictionary<string, object>
+        {
+            { "version", version },
+            { "keys", changedKeys },
+            { "clientId", clientId ?? "" }
+        };
+        string msg = "event: sync\ndata: " + CreateSerializer().Serialize(payload) + "\n\n";
 
-    $G.PageUnit = [System.Drawing.GraphicsUnit]::Millimeter
-    $G.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::SingleBitPerPixelGridFit
+        lock (_sseLock)
+        {
+            for (int i = _sseClients.Count - 1; i >= 0; i--)
+            {
+                var sw = _sseClients[i];
+                try
+                {
+                    sw.Write(msg);
+                    sw.Flush();
+                }
+                catch
+                {
+                    try { sw.Dispose(); } catch { }
+                    _sseClients.RemoveAt(i);
+                }
+            }
+        }
+    }
 
-    $leftX = 1.0
-    $rightX = 69.5
-    $usableW = $rightX - $leftX
-    $y = 1.5
+    public void Start()
+    {
+        var listener = new TcpListener(IPAddress.Any, _port);
+        listener.Start();
 
-    $fontTitle    = New-Object System.Drawing.Font("Arial", 11, [System.Drawing.FontStyle]::Bold)
-    $fontSubtitle = New-Object System.Drawing.Font("Arial", 8.5, [System.Drawing.FontStyle]::Bold)
-    $fontMeta     = New-Object System.Drawing.Font("Arial", 8.5, [System.Drawing.FontStyle]::Bold)
-    $fontBadgeSub = New-Object System.Drawing.Font("Arial", 8, [System.Drawing.FontStyle]::Bold)
-    $fontBadge    = New-Object System.Drawing.Font("Arial", 12.5, [System.Drawing.FontStyle]::Bold)
-    $fontColHead  = New-Object System.Drawing.Font("Arial", 8.5, [System.Drawing.FontStyle]::Bold)
-    $fontProdName = New-Object System.Drawing.Font("Arial", 11.5, [System.Drawing.FontStyle]::Bold)
-    $fontProdQty  = New-Object System.Drawing.Font("Arial", 11.5, [System.Drawing.FontStyle]::Bold)
-    $fontProdPrice= New-Object System.Drawing.Font("Arial", 9.5, [System.Drawing.FontStyle]::Bold)
-    $fontNote     = New-Object System.Drawing.Font("Arial", 9, [System.Drawing.FontStyle]::Bold)
-    $fontTotal    = New-Object System.Drawing.Font("Arial", 9, [System.Drawing.FontStyle]::Bold)
-    $fontGrand    = New-Object System.Drawing.Font("Arial", 11, [System.Drawing.FontStyle]::Bold)
-    $fontFooter   = New-Object System.Drawing.Font("Arial", 8, [System.Drawing.FontStyle]::Bold)
-
-    $brush = [System.Drawing.Brushes]::Black
-    $penSolid = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, 0.4)
-    $penThick = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, 0.6)
-    $penDash  = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, 0.35)
-    $penDash.DashStyle = [System.Drawing.Drawing2D.DashStyle]::Dash
-
-    $sfCenter = New-Object System.Drawing.StringFormat
-    $sfCenter.Alignment = [System.Drawing.StringAlignment]::Center
-
-    $sfLeft = New-Object System.Drawing.StringFormat
-    $sfLeft.Alignment = [System.Drawing.StringAlignment]::Near
-
-    $sfRight = New-Object System.Drawing.StringFormat
-    $sfRight.Alignment = [System.Drawing.StringAlignment]::Far
-
-    try {
-        # 1. Optional Logo
-        if ($Ticket.showLogo -and -not [string]::IsNullOrWhiteSpace($Ticket.logoPath)) {
-            $relLogo = ($Ticket.logoPath -replace "^/", "") -replace "/", "\"
-            $logoFile = Join-Path $RootPath $relLogo
-            if ([System.IO.File]::Exists($logoFile)) {
-                try {
-                    $img = [System.Drawing.Image]::FromFile($logoFile)
-                    try {
-                        $maxW = 18.0
-                        $maxH = 16.0
-                        $ratio = [Math]::Min($maxW / $img.Width, $maxH / $img.Height)
-                        $drawW = [float]($img.Width * $ratio)
-                        $drawH = [float]($img.Height * $ratio)
-                        $drawX = [float]($leftX + ($usableW - $drawW) / 2.0)
-                        if (-not $MeasureOnly) {
-                            $G.DrawImage($img, $drawX, [float]$y, $drawW, $drawH)
+        // Keep-alive thread for SSE clients
+        var pingThread = new Thread(() =>
+        {
+            while (true)
+            {
+                Thread.Sleep(15000);
+                lock (_sseLock)
+                {
+                    for (int i = _sseClients.Count - 1; i >= 0; i--)
+                    {
+                        try
+                        {
+                            _sseClients[i].Write(": ping\n\n");
+                            _sseClients[i].Flush();
                         }
-                        $y += $drawH + 1.5
-                    } finally {
-                        $img.Dispose()
-                    }
-                } catch {}
-            }
-        }
-
-        # 2. Main Title & Header Lines
-        if (-not [string]::IsNullOrWhiteSpace($Ticket.title)) {
-            $sz = $G.MeasureString($Ticket.title, $fontTitle, [int]$usableW, $sfCenter)
-            if (-not $MeasureOnly) {
-                $G.DrawString($Ticket.title, $fontTitle, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $usableW, $sz.Height + 1)), $sfCenter)
-            }
-            $y += $sz.Height + 0.8
-        }
-
-        if ($Ticket.headerLines) {
-            foreach ($hl in $Ticket.headerLines) {
-                if ([string]::IsNullOrWhiteSpace($hl)) { continue }
-                $sz = $G.MeasureString($hl, $fontSubtitle, [int]$usableW, $sfCenter)
-                if (-not $MeasureOnly) {
-                    $G.DrawString($hl, $fontSubtitle, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $usableW, $sz.Height + 1)), $sfCenter)
-                }
-                $y += $sz.Height + 0.5
-            }
-        }
-
-        $y += 1.0
-        if (-not $MeasureOnly) { $G.DrawLine($penThick, [float]$leftX, [float]$y, [float]$rightX, [float]$y) }
-        $y += 1.8
-
-        # 3. Highlighted Location / Order Badge Box
-        if (-not [string]::IsNullOrWhiteSpace($Ticket.badgeBox)) {
-            $boxStartY = $y
-            $innerY = $y + 1.2
-            if (-not [string]::IsNullOrWhiteSpace($Ticket.badgeSubtitle)) {
-                $szSub = $G.MeasureString($Ticket.badgeSubtitle, $fontBadgeSub, [int]($usableW - 4), $sfCenter)
-                if (-not $MeasureOnly) {
-                    $G.DrawString($Ticket.badgeSubtitle, $fontBadgeSub, $brush, (New-Object System.Drawing.RectangleF(($leftX + 2), $innerY, ($usableW - 4), $szSub.Height + 1)), $sfCenter)
-                }
-                $innerY += $szSub.Height + 0.4
-            }
-            $szB = $G.MeasureString($Ticket.badgeBox, $fontBadge, [int]($usableW - 4), $sfCenter)
-            if (-not $MeasureOnly) {
-                $G.DrawString($Ticket.badgeBox, $fontBadge, $brush, (New-Object System.Drawing.RectangleF(($leftX + 2), $innerY, ($usableW - 4), $szB.Height + 1)), $sfCenter)
-            }
-            $innerY += $szB.Height + 1.2
-            if (-not $MeasureOnly) {
-                $G.DrawRectangle($penThick, [float]$leftX, [float]$boxStartY, [float]$usableW, [float]($innerY - $boxStartY))
-            }
-            $y = $innerY + 2.0
-        }
-
-        # 4. Metadata Lines
-        if ($Ticket.metaLines) {
-            foreach ($ml in $Ticket.metaLines) {
-                if ($ml.banner) {
-                    $szBan = $G.MeasureString($ml.banner, $fontMeta, [int]$usableW, $sfCenter)
-                    if (-not $MeasureOnly) {
-                        $G.DrawRectangle($penSolid, [float]$leftX, [float]$y, [float]$usableW, [float]($szBan.Height + 2))
-                        $G.DrawString($ml.banner, $fontMeta, $brush, (New-Object System.Drawing.RectangleF($leftX, ($y + 1), $usableW, $szBan.Height + 1)), $sfCenter)
-                    }
-                    $y += $szBan.Height + 3.0
-                } elseif (-not [string]::IsNullOrWhiteSpace($ml.left) -or -not [string]::IsNullOrWhiteSpace($ml.right)) {
-                    $lText = [string]$ml.left
-                    $rText = [string]$ml.right
-                    if ([string]::IsNullOrWhiteSpace($rText)) {
-                        $sz = $G.MeasureString($lText, $fontMeta, [int]$usableW, $sfLeft)
-                        if (-not $MeasureOnly) {
-                            $G.DrawString($lText, $fontMeta, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $usableW, $sz.Height + 1)), $sfLeft)
+                        catch
+                        {
+                            try { _sseClients[i].Dispose(); } catch { }
+                            _sseClients.RemoveAt(i);
                         }
-                        $y += $sz.Height + 0.6
-                    } else {
-                        $szR = $G.MeasureString($rText, $fontMeta, [int]$usableW, $sfRight)
-                        $leftMaxW = [Math]::Max(20, $usableW - $szR.Width - 2)
-                        $szL = $G.MeasureString($lText, $fontMeta, [int]$leftMaxW, $sfLeft)
-                        $rowH = [Math]::Max($szL.Height, $szR.Height)
-                        if (-not $MeasureOnly) {
-                            $G.DrawString($lText, $fontMeta, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $leftMaxW, $rowH + 1)), $sfLeft)
-                            $G.DrawString($rText, $fontMeta, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $usableW, $rowH + 1)), $sfRight)
+                    }
+                }
+            }
+        });
+        pingThread.IsBackground = true;
+        pingThread.Start();
+
+        string activePrinter = ResolveTargetPrinter(_defaultPrinter);
+        Console.WriteLine("SERVER_READY: http://192.168.1.8:" + _port + " | PRINTER: " + activePrinter + " | DB_VERSION: " + _version);
+
+        try
+        {
+            while (true)
+            {
+                TcpClient client = listener.AcceptTcpClient();
+                ThreadPool.QueueUserWorkItem(HandleClient, client);
+            }
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    private void HandleClient(object state)
+    {
+        TcpClient client = (TcpClient)state;
+        bool keepAliveSocket = false;
+        try
+        {
+            NetworkStream stream = client.GetStream();
+            stream.ReadTimeout = 5000;
+
+            MemoryStream ms = new MemoryStream();
+            byte[] buf = new byte[8192];
+            int headerEnd = -1;
+
+            while (true)
+            {
+                int read;
+                try
+                {
+                    read = stream.Read(buf, 0, buf.Length);
+                }
+                catch
+                {
+                    return;
+                }
+                if (read <= 0) return;
+
+                ms.Write(buf, 0, read);
+                byte[] arr = ms.ToArray();
+                for (int i = 0; i <= arr.Length - 4; i++)
+                {
+                    if (arr[i] == 13 && arr[i + 1] == 10 && arr[i + 2] == 13 && arr[i + 3] == 10)
+                    {
+                        headerEnd = i;
+                        break;
+                    }
+                }
+                if (headerEnd >= 0) break;
+                if (ms.Length > 131072) return;
+            }
+
+            byte[] allBytes = ms.ToArray();
+            string headerText = Encoding.ASCII.GetString(allBytes, 0, headerEnd);
+            string[] lines = headerText.Split(new[] { "\r\n" }, StringSplitOptions.None);
+            if (lines.Length == 0) return;
+
+            string[] reqParts = lines[0].Split(' ');
+            if (reqParts.Length < 2) return;
+
+            string method = reqParts[0].ToUpperInvariant();
+            string rawUrl = reqParts[1];
+
+            int contentLength = 0;
+            bool sendContinue = false;
+            for (int i = 1; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                {
+                    int.TryParse(line.Substring(15).Trim(), out contentLength);
+                }
+                else if (line.StartsWith("Expect:", StringComparison.OrdinalIgnoreCase) && line.IndexOf("100-continue", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    sendContinue = true;
+                }
+            }
+            if (sendContinue)
+            {
+                byte[] cont = Encoding.ASCII.GetBytes("HTTP/1.1 100 Continue\r\n\r\n");
+                stream.Write(cont, 0, cont.Length);
+                stream.Flush();
+            }
+
+            MemoryStream bodyMs = new MemoryStream();
+            int bodyStart = headerEnd + 4;
+            if (allBytes.Length > bodyStart)
+            {
+                bodyMs.Write(allBytes, bodyStart, allBytes.Length - bodyStart);
+            }
+
+            while (bodyMs.Length < contentLength)
+            {
+                int remaining = contentLength - (int)bodyMs.Length;
+                int toRead = Math.Min(buf.Length, remaining);
+                int r = stream.Read(buf, 0, toRead);
+                if (r <= 0) break;
+                bodyMs.Write(buf, 0, r);
+            }
+
+            string body = "";
+            if (contentLength > 0 && bodyMs.Length > 0)
+            {
+                byte[] bArr = bodyMs.ToArray();
+                int take = Math.Min(contentLength, bArr.Length);
+                body = Encoding.UTF8.GetString(bArr, 0, take);
+            }
+
+            string[] urlParts = rawUrl.Split(new[] { '?' }, 2);
+            string path = urlParts[0];
+            string query = urlParts.Length > 1 ? urlParts[1] : "";
+
+            if (method == "OPTIONS")
+            {
+                SendResponse(stream, 204, "No Content", "text/plain", null);
+                return;
+            }
+
+            if (path == "/api/events" && method == "GET")
+            {
+                keepAliveSocket = true;
+                string sseHead = "HTTP/1.1 200 OK\r\n" +
+                                 "Content-Type: text/event-stream; charset=utf-8\r\n" +
+                                 "Cache-Control: no-cache\r\n" +
+                                 "Access-Control-Allow-Origin: *\r\n" +
+                                 "Access-Control-Allow-Private-Network: true\r\n" +
+                                 "Connection: keep-alive\r\n\r\n";
+                byte[] headBytes = Encoding.ASCII.GetBytes(sseHead);
+                stream.Write(headBytes, 0, headBytes.Length);
+                stream.Flush();
+
+                var sw = new StreamWriter(stream, new UTF8Encoding(false));
+                sw.Write(": connected\n\n");
+                sw.Flush();
+
+                lock (_sseLock)
+                {
+                    _sseClients.Add(sw);
+                }
+                return;
+            }
+
+            if (path == "/api/printer-status" && method == "GET")
+            {
+                var installed = new List<string>();
+                foreach (string p in PrinterSettings.InstalledPrinters) installed.Add(p);
+                SendJson(stream, 200, "OK", new Dictionary<string, object>
+                {
+                    { "ok", true },
+                    { "activePrinter", ResolveTargetPrinter(_defaultPrinter) },
+                    { "installedPrinters", installed }
+                });
+                return;
+            }
+
+            if (path == "/api/print" && method == "POST")
+            {
+                try
+                {
+                    var payload = CreateSerializer().DeserializeObject(body) as Dictionary<string, object>;
+                    bool dryRun = query.IndexOf("dryRun=true", StringComparison.OrdinalIgnoreCase) >= 0;
+                    var printRes = HandlePrint(payload, dryRun);
+                    bool ok = printRes.ContainsKey("ok") && Convert.ToBoolean(printRes["ok"]);
+                    SendJson(stream, ok ? 200 : 500, ok ? "OK" : "Internal Server Error", printRes);
+                }
+                catch (Exception ex)
+                {
+                    SendJson(stream, 500, "Internal Server Error", new Dictionary<string, object>
+                    {
+                        { "ok", false },
+                        { "error", ex.Message }
+                    });
+                }
+                return;
+            }
+
+            if (path == "/api/state" && method == "GET")
+            {
+                Dictionary<string, object> res;
+                lock (_dbLock)
+                {
+                    res = new Dictionary<string, object>
+                    {
+                        { "ok", true },
+                        { "version", _version },
+                        { "updatedAt", _updatedAt },
+                        { "keys", new Dictionary<string, object>(_keys) }
+                    };
+                }
+                SendJson(stream, 200, "OK", res);
+                return;
+            }
+
+            if (path == "/api/state/key" && method == "POST")
+            {
+                var payload = CreateSerializer().DeserializeObject(body) as Dictionary<string, object>;
+                string key = GetStr(payload, "key");
+                if (string.IsNullOrEmpty(key))
+                {
+                    SendJson(stream, 400, "Bad Request", new Dictionary<string, object> { { "ok", false }, { "error", "Missing key" } });
+                    return;
+                }
+                object val = payload.ContainsKey("value") ? payload["value"] : null;
+                string clientId = GetStr(payload, "clientId");
+
+                long ver;
+                lock (_dbLock)
+                {
+                    _keys[key] = val;
+                    _version++;
+                    _updatedAt = DateTime.UtcNow.ToString("o");
+                    ver = _version;
+                    SaveDbToDiskLocked();
+                }
+                BroadcastSse(ver, new[] { key }, clientId);
+                SendJson(stream, 200, "OK", new Dictionary<string, object> { { "ok", true }, { "version", ver } });
+                return;
+            }
+
+            if (path == "/api/state/bulk" && method == "POST")
+            {
+                var payload = CreateSerializer().DeserializeObject(body) as Dictionary<string, object>;
+                bool onlyIfEmpty = GetBool(payload, "onlyIfEmpty", false);
+                string clientId = GetStr(payload, "clientId");
+                var incoming = payload != null && payload.ContainsKey("keys") ? payload["keys"] as Dictionary<string, object> : null;
+
+                long ver;
+                bool seeded = false;
+                Dictionary<string, object> copyKeys;
+                lock (_dbLock)
+                {
+                    if (onlyIfEmpty && _version > 0 && _keys.Count > 0)
+                    {
+                        ver = _version;
+                        copyKeys = new Dictionary<string, object>(_keys);
+                    }
+                    else
+                    {
+                        if (incoming != null)
+                        {
+                            foreach (var kv in incoming)
+                            {
+                                _keys[kv.Key] = kv.Value;
+                            }
                         }
-                        $y += $rowH + 0.6
+                        _version++;
+                        _updatedAt = DateTime.UtcNow.ToString("o");
+                        ver = _version;
+                        seeded = true;
+                        SaveDbToDiskLocked();
+                        copyKeys = new Dictionary<string, object>(_keys);
                     }
                 }
+                if (seeded && incoming != null)
+                {
+                    var keyArr = new string[incoming.Count];
+                    incoming.Keys.CopyTo(keyArr, 0);
+                    BroadcastSse(ver, keyArr, clientId);
+                }
+                SendJson(stream, 200, "OK", new Dictionary<string, object>
+                {
+                    { "ok", true },
+                    { "seeded", seeded },
+                    { "version", ver },
+                    { "keys", copyKeys }
+                });
+                return;
             }
-            $y += 1.0
-            if (-not $MeasureOnly) { $G.DrawLine($penDash, [float]$leftX, [float]$y, [float]$rightX, [float]$y) }
-            $y += 1.8
-        }
 
-        # 5. Section Title
-        if (-not [string]::IsNullOrWhiteSpace($Ticket.sectionHeader)) {
-            $szSec = $G.MeasureString($Ticket.sectionHeader, $fontColHead, [int]$usableW, $sfLeft)
-            if (-not $MeasureOnly) {
-                $G.DrawString($Ticket.sectionHeader, $fontColHead, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $usableW, $szSec.Height + 1)), $sfLeft)
-            }
-            $y += $szSec.Height + 1.0
-        }
+            if (path == "/api/state/tab" && method == "POST")
+            {
+                var payload = CreateSerializer().DeserializeObject(body) as Dictionary<string, object>;
+                string op = GetStr(payload, "op");
+                string tableName = GetStr(payload, "tableName");
+                string status = GetStr(payload, "status");
+                string clientId = GetStr(payload, "clientId");
+                object tabData = payload != null && payload.ContainsKey("tabData") ? payload["tabData"] : null;
 
-        # 6. Columns Header
-        $hasPriceCol = $false
-        if ($Ticket.columns -and $Ticket.columns.Count -ge 3) {
-            $hasPriceCol = $true
-            $qtyW = 11.0
-            $priceW = 20.5
-            $descW = $usableW - $qtyW - $priceW - 2.0
-            $szC = $G.MeasureString("CANT", $fontColHead)
-            if (-not $MeasureOnly) {
-                $G.DrawString([string]$Ticket.columns[0], $fontColHead, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $qtyW, $szC.Height + 1)), $sfLeft)
-                $G.DrawString([string]$Ticket.columns[1], $fontColHead, $brush, (New-Object System.Drawing.RectangleF(($leftX + $qtyW + 1), $y, $descW, $szC.Height + 1)), $sfLeft)
-                $G.DrawString([string]$Ticket.columns[2], $fontColHead, $brush, (New-Object System.Drawing.RectangleF(($rightX - $priceW), $y, $priceW, $szC.Height + 1)), $sfRight)
-            }
-            $y += $szC.Height + 0.8
-            if (-not $MeasureOnly) { $G.DrawLine($penSolid, [float]$leftX, [float]$y, [float]$rightX, [float]$y) }
-            $y += 1.5
-        } elseif ($Ticket.columns -and $Ticket.columns.Count -eq 2) {
-            $qtyW = 13.0
-            $descW = $usableW - $qtyW - 1.5
-            $szC = $G.MeasureString("CANT", $fontColHead)
-            if (-not $MeasureOnly) {
-                $G.DrawString([string]$Ticket.columns[0], $fontColHead, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $qtyW, $szC.Height + 1)), $sfLeft)
-                $G.DrawString([string]$Ticket.columns[1], $fontColHead, $brush, (New-Object System.Drawing.RectangleF(($leftX + $qtyW + 1.5), $y, $descW, $szC.Height + 1)), $sfLeft)
-            }
-            $y += $szC.Height + 0.8
-            if (-not $MeasureOnly) { $G.DrawLine($penSolid, [float]$leftX, [float]$y, [float]$rightX, [float]$y) }
-            $y += 1.5
-        }
-
-        # 7. Items (Larger Bold Font for Products!)
-        if ($Ticket.items) {
-            foreach ($it in $Ticket.items) {
-                $qtyStr = [string]$it.qty
-                $nameStr = ([string]$it.name).ToUpper()
-                $priceStr = [string]$it.price
-
-                if ($hasPriceCol -or -not [string]::IsNullOrWhiteSpace($priceStr)) {
-                    $qtyW = 11.0
-                    $priceW = 20.5
-                    $descW = $usableW - $qtyW - $priceW - 2.0
-                    $szQ = $G.MeasureString($qtyStr, $fontProdQty, [int]$qtyW, $sfLeft)
-                    $szN = $G.MeasureString($nameStr, $fontProdName, [int]$descW, $sfLeft)
-                    $szP = $G.MeasureString($priceStr, $fontProdPrice, [int]$priceW, $sfRight)
-                    $rowH = [Math]::Max($szQ.Height, [Math]::Max($szN.Height, $szP.Height))
-
-                    if (-not $MeasureOnly) {
-                        $G.DrawString($qtyStr, $fontProdQty, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $qtyW, $rowH + 1)), $sfLeft)
-                        $G.DrawString($nameStr, $fontProdName, $brush, (New-Object System.Drawing.RectangleF(($leftX + $qtyW + 1), $y, $descW, $rowH + 1)), $sfLeft)
-                        $G.DrawString($priceStr, $fontProdPrice, $brush, (New-Object System.Drawing.RectangleF(($rightX - $priceW), $y, $priceW, $rowH + 1)), $sfRight)
-                    }
-                    $y += $rowH + 1.1
-                } else {
-                    $qtyW = 13.0
-                    $descW = $usableW - $qtyW - 1.5
-                    $szQ = $G.MeasureString($qtyStr, $fontProdQty, [int]$qtyW, $sfLeft)
-                    $szN = $G.MeasureString($nameStr, $fontProdName, [int]$descW, $sfLeft)
-                    $rowH = [Math]::Max($szQ.Height, $szN.Height)
-
-                    if (-not $MeasureOnly) {
-                        $G.DrawString($qtyStr, $fontProdQty, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $qtyW, $rowH + 1)), $sfLeft)
-                        $G.DrawString($nameStr, $fontProdName, $brush, (New-Object System.Drawing.RectangleF(($leftX + $qtyW + 1.5), $y, $descW, $rowH + 1)), $sfLeft)
-                    }
-                    $y += $rowH + 1.1
+                if (string.IsNullOrEmpty(tableName))
+                {
+                    SendJson(stream, 400, "Bad Request", new Dictionary<string, object> { { "ok", false }, { "error", "Missing tableName" } });
+                    return;
                 }
 
-                if (-not [string]::IsNullOrWhiteSpace($it.notes)) {
-                    $noteStr = ">>> NOTA: " + [string]$it.notes
-                    $noteX = $leftX + 5.0
-                    $noteW = $usableW - 5.0
-                    $szNote = $G.MeasureString($noteStr, $fontNote, [int]$noteW, $sfLeft)
-                    if (-not $MeasureOnly) {
-                        $G.DrawString($noteStr, $fontNote, $brush, (New-Object System.Drawing.RectangleF($noteX, $y, $noteW, $szNote.Height + 1)), $sfLeft)
+                long ver;
+                lock (_dbLock)
+                {
+                    Dictionary<string, object> tabs = null;
+                    if (_keys.ContainsKey("siki_open_tabs") && _keys["siki_open_tabs"] is Dictionary<string, object>)
+                    {
+                        tabs = (Dictionary<string, object>)_keys["siki_open_tabs"];
                     }
-                    $y += $szNote.Height + 0.8
-                }
-            }
-            $y += 0.8
-            if (-not $MeasureOnly) { $G.DrawLine($penDash, [float]$leftX, [float]$y, [float]$rightX, [float]$y) }
-            $y += 1.8
-        }
-
-        # 8. Totals
-        if ($Ticket.totals) {
-            foreach ($tot in $Ticket.totals) {
-                $isGrand = [bool]$tot.highlight
-                $f = if ($isGrand) { $fontGrand } else { $fontTotal }
-                if ($isGrand) {
-                    $y += 0.6
-                    if (-not $MeasureOnly) { $G.DrawLine($penThick, [float]$leftX, [float]$y, [float]$rightX, [float]$y) }
-                    $y += 1.2
-                }
-                $lText = [string]$tot.label
-                $rText = [string]$tot.value
-                $szR = $G.MeasureString($rText, $f, [int]$usableW, $sfRight)
-                $leftMaxW = [Math]::Max(20, $usableW - $szR.Width - 2)
-                $szL = $G.MeasureString($lText, $f, [int]$leftMaxW, $sfLeft)
-                $rowH = [Math]::Max($szL.Height, $szR.Height)
-                if (-not $MeasureOnly) {
-                    $G.DrawString($lText, $f, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $leftMaxW, $rowH + 1)), $sfLeft)
-                    $G.DrawString($rText, $f, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $usableW, $rowH + 1)), $sfRight)
-                }
-                $y += $rowH + 0.8
-            }
-            $y += 1.0
-        }
-
-        # 9. Extra Lines / Payment Info
-        if ($Ticket.extraLines) {
-            if (-not $MeasureOnly) { $G.DrawLine($penDash, [float]$leftX, [float]$y, [float]$rightX, [float]$y) }
-            $y += 1.8
-            foreach ($el in $Ticket.extraLines) {
-                if ($el.center) {
-                    $sz = $G.MeasureString([string]$el.center, $fontMeta, [int]$usableW, $sfCenter)
-                    if (-not $MeasureOnly) {
-                        $G.DrawString([string]$el.center, $fontMeta, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $usableW, $sz.Height + 1)), $sfCenter)
+                    else
+                    {
+                        tabs = new Dictionary<string, object>();
+                        _keys["siki_open_tabs"] = tabs;
                     }
-                    $y += $sz.Height + 0.6
-                } else {
-                    $lText = [string]$el.left
-                    $rText = [string]$el.right
-                    if ([string]::IsNullOrWhiteSpace($rText)) {
-                        $sz = $G.MeasureString($lText, $fontMeta, [int]$usableW, $sfLeft)
-                        if (-not $MeasureOnly) {
-                            $G.DrawString($lText, $fontMeta, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $usableW, $sz.Height + 1)), $sfLeft)
+
+                    if (op == "delete")
+                    {
+                        if (tabs.ContainsKey(tableName)) tabs.Remove(tableName);
+                    }
+                    else if (op == "save" && tabData != null)
+                    {
+                        tabs[tableName] = tabData;
+                    }
+
+                    if (!string.IsNullOrEmpty(status) && _keys.ContainsKey("siki_tables") && _keys["siki_tables"] is IList)
+                    {
+                        var tablesList = (IList)_keys["siki_tables"];
+                        foreach (var item in tablesList)
+                        {
+                            var tbl = item as Dictionary<string, object>;
+                            if (tbl != null && GetStr(tbl, "name") == tableName)
+                            {
+                                tbl["status"] = status;
+                                break;
+                            }
                         }
-                        $y += $sz.Height + 0.6
-                    } else {
-                        $szR = $G.MeasureString($rText, $fontMeta, [int]$usableW, $sfRight)
-                        $leftMaxW = [Math]::Max(20, $usableW - $szR.Width - 2)
-                        $szL = $G.MeasureString($lText, $fontMeta, [int]$leftMaxW, $sfLeft)
-                        $rowH = [Math]::Max($szL.Height, $szR.Height)
-                        if (-not $MeasureOnly) {
-                            $G.DrawString($lText, $fontMeta, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $leftMaxW, $rowH + 1)), $sfLeft)
-                            $G.DrawString($rText, $fontMeta, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $usableW, $rowH + 1)), $sfRight)
+                    }
+
+                    _version++;
+                    _updatedAt = DateTime.UtcNow.ToString("o");
+                    ver = _version;
+                    SaveDbToDiskLocked();
+                }
+
+                BroadcastSse(ver, new[] { "siki_open_tabs", "siki_tables" }, clientId);
+                SendJson(stream, 200, "OK", new Dictionary<string, object> { { "ok", true }, { "version", ver } });
+                return;
+            }
+
+            if (path == "/" || string.IsNullOrEmpty(path)) path = "/index.html";
+            string relPath = Uri.UnescapeDataString(path).TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
+            string fullPath = Path.GetFullPath(Path.Combine(_rootPath, relPath));
+
+            if (fullPath.StartsWith(_rootPath, StringComparison.OrdinalIgnoreCase) && File.Exists(fullPath))
+            {
+                string ext = Path.GetExtension(fullPath);
+                string ct = MimeTypes.ContainsKey(ext) ? MimeTypes[ext] : "application/octet-stream";
+                byte[] content = File.ReadAllBytes(fullPath);
+                SendResponse(stream, 200, "OK", ct, content);
+            }
+            else
+            {
+                SendResponse(stream, 404, "Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Not Found"));
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("[HTTP ERR] " + ex.Message);
+        }
+        finally
+        {
+            if (!keepAliveSocket)
+            {
+                try { client.Close(); } catch { }
+            }
+        }
+    }
+
+    private static void SendResponse(Stream stream, int code, string statusText, string contentType, byte[] body)
+    {
+        int len = body != null ? body.Length : 0;
+        string headers = "HTTP/1.1 " + code + " " + statusText + "\r\n" +
+                         "Content-Type: " + contentType + "\r\n" +
+                         "Content-Length: " + len + "\r\n" +
+                         "Access-Control-Allow-Origin: *\r\n" +
+                         "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
+                         "Access-Control-Allow-Headers: Content-Type\r\n" +
+                         "Access-Control-Allow-Private-Network: true\r\n" +
+                         "Cache-Control: no-store, no-cache, must-revalidate\r\n" +
+                         "Pragma: no-cache\r\n" +
+                         "Connection: close\r\n\r\n";
+        byte[] headBytes = Encoding.ASCII.GetBytes(headers);
+        stream.Write(headBytes, 0, headBytes.Length);
+        if (body != null && len > 0) stream.Write(body, 0, len);
+        stream.Flush();
+    }
+
+    private static void SendJson(Stream stream, int code, string statusText, object data)
+    {
+        string json = CreateSerializer().Serialize(data);
+        SendResponse(stream, code, statusText, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
+    }
+
+    private static string ResolveTargetPrinter(string preferred)
+    {
+        if (!string.IsNullOrWhiteSpace(preferred))
+        {
+            foreach (string p in PrinterSettings.InstalledPrinters)
+            {
+                if (string.Equals(p, preferred, StringComparison.OrdinalIgnoreCase)) return p;
+            }
+        }
+        foreach (string p in PrinterSettings.InstalledPrinters)
+        {
+            string up = p.ToUpperInvariant();
+            if (up.Contains("POS") || up.Contains("80") || up.Contains("58") || up.Contains("THERMAL") || up.Contains("XPRINTER") || up.Contains("EPSON"))
+                return p;
+        }
+        return new PrinterSettings().PrinterName;
+    }
+
+    private Dictionary<string, object> HandlePrint(Dictionary<string, object> payload, bool dryRun)
+    {
+        if (payload == null || !payload.ContainsKey("tickets") || !(payload["tickets"] is IList))
+        {
+            return new Dictionary<string, object> { { "ok", false }, { "error", "No tickets provided" } };
+        }
+        var tickets = (IList)payload["tickets"];
+        if (tickets.Count == 0)
+        {
+            return new Dictionary<string, object> { { "ok", false }, { "error", "Empty tickets list" } };
+        }
+
+        string preferred = GetStr(payload, "printerName");
+        string targetPrinter = ResolveTargetPrinter(string.IsNullOrWhiteSpace(preferred) ? _defaultPrinter : preferred);
+        var results = new List<object>();
+
+        lock (_printLock)
+        {
+            foreach (var rawT in tickets)
+            {
+                var ticket = rawT as Dictionary<string, object>;
+                if (ticket == null) continue;
+
+                float heightMm;
+                using (var bmp = new Bitmap(1, 1))
+                using (var gMeasure = Graphics.FromImage(bmp))
+                {
+                    heightMm = RenderTicket(gMeasure, ticket, true);
+                }
+
+                int paperHeightHundredths = Math.Max(150, (int)Math.Ceiling((heightMm + 3.5f) / 25.4f * 100.0f));
+                string title = GetStr(ticket, "title");
+
+                if (dryRun)
+                {
+                    results.Add(new Dictionary<string, object>
+                    {
+                        { "title", title },
+                        { "heightMm", Math.Round(heightMm, 2) },
+                        { "paperHeightHundredths", paperHeightHundredths }
+                    });
+                    continue;
+                }
+
+                using (var pd = new PrintDocument())
+                {
+                    pd.PrinterSettings.PrinterName = targetPrinter;
+                    if (!pd.PrinterSettings.IsValid)
+                    {
+                        return new Dictionary<string, object> { { "ok", false }, { "error", "Impresora invalida: " + targetPrinter } };
+                    }
+                    pd.DocumentName = string.IsNullOrWhiteSpace(title) ? "Sikki Ticket" : "Sikki - " + title;
+                    pd.PrintController = new StandardPrintController();
+                    pd.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
+                    pd.DefaultPageSettings.PaperSize = new PaperSize("SikkiTicket", 283, paperHeightHundredths);
+                    pd.PrintPage += (s, e) =>
+                    {
+                        RenderTicket(e.Graphics, ticket, false);
+                        e.HasMorePages = false;
+                    };
+                    pd.Print();
+                    Console.WriteLine("[PRINT OK] " + targetPrinter + " -> " + pd.DocumentName + " (" + Math.Round(heightMm, 1) + "mm)");
+                    results.Add(new Dictionary<string, object>
+                    {
+                        { "title", title },
+                        { "printed", true },
+                        { "heightMm", Math.Round(heightMm, 2) }
+                    });
+                }
+            }
+        }
+
+        return new Dictionary<string, object>
+        {
+            { "ok", true },
+            { "printer", targetPrinter },
+            { "count", results.Count },
+            { "dryRun", dryRun },
+            { "results", results }
+        };
+    }
+
+    private float RenderTicket(Graphics g, Dictionary<string, object> ticket, bool measureOnly)
+    {
+        g.PageUnit = GraphicsUnit.Millimeter;
+        g.TextRenderingHint = TextRenderingHint.SingleBitPerPixelGridFit;
+
+        float leftX = 1.0f;
+        float rightX = 69.5f;
+        float usableW = rightX - leftX;
+        float y = 1.5f;
+
+        using (var fontTitle     = new Font("Arial", 11.0f, FontStyle.Bold))
+        using (var fontSubtitle  = new Font("Arial", 8.5f,  FontStyle.Bold))
+        using (var fontMeta      = new Font("Arial", 8.5f,  FontStyle.Bold))
+        using (var fontBadgeSub  = new Font("Arial", 8.0f,  FontStyle.Bold))
+        using (var fontBadge     = new Font("Arial", 12.5f, FontStyle.Bold))
+        using (var fontColHead   = new Font("Arial", 8.5f,  FontStyle.Bold))
+        using (var fontProdName  = new Font("Arial", 11.5f, FontStyle.Bold))
+        using (var fontProdQty   = new Font("Arial", 11.5f, FontStyle.Bold))
+        using (var fontProdPrice = new Font("Arial", 9.5f,  FontStyle.Bold))
+        using (var fontNote      = new Font("Arial", 9.0f,  FontStyle.Bold))
+        using (var fontTotal     = new Font("Arial", 9.0f,  FontStyle.Bold))
+        using (var fontGrand     = new Font("Arial", 11.0f, FontStyle.Bold))
+        using (var fontFooter    = new Font("Arial", 8.0f,  FontStyle.Bold))
+        using (var penSolid      = new Pen(Color.Black, 0.4f))
+        using (var penThick      = new Pen(Color.Black, 0.6f))
+        using (var penDash       = new Pen(Color.Black, 0.35f) { DashStyle = DashStyle.Dash })
+        using (var sfCenter      = new StringFormat { Alignment = StringAlignment.Center })
+        using (var sfLeft        = new StringFormat { Alignment = StringAlignment.Near })
+        using (var sfRight       = new StringFormat { Alignment = StringAlignment.Far })
+        {
+            Brush brush = Brushes.Black;
+
+            // 1. Optional Logo
+            if (GetBool(ticket, "showLogo", false))
+            {
+                string logoRel = GetStr(ticket, "logoPath").TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
+                if (!string.IsNullOrEmpty(logoRel))
+                {
+                    string logoFile = Path.Combine(_rootPath, logoRel);
+                    if (File.Exists(logoFile))
+                    {
+                        try
+                        {
+                            using (Image img = Image.FromFile(logoFile))
+                            {
+                                float maxW = 18.0f, maxH = 16.0f;
+                                float ratio = Math.Min(maxW / img.Width, maxH / img.Height);
+                                float drawW = img.Width * ratio;
+                                float drawH = img.Height * ratio;
+                                float drawX = leftX + (usableW - drawW) / 2.0f;
+                                if (!measureOnly) g.DrawImage(img, drawX, y, drawW, drawH);
+                                y += drawH + 1.5f;
+                            }
                         }
-                        $y += $rowH + 0.6
+                        catch { }
                     }
                 }
             }
-            $y += 1.0
-        }
 
-        # 10. Footer Lines
-        if ($Ticket.footerLines) {
-            if (-not $MeasureOnly) { $G.DrawLine($penDash, [float]$leftX, [float]$y, [float]$rightX, [float]$y) }
-            $y += 1.8
-            foreach ($fl in $Ticket.footerLines) {
-                if ([string]::IsNullOrWhiteSpace($fl)) { continue }
-                $sz = $G.MeasureString([string]$fl, $fontFooter, [int]$usableW, $sfCenter)
-                if (-not $MeasureOnly) {
-                    $G.DrawString([string]$fl, $fontFooter, $brush, (New-Object System.Drawing.RectangleF($leftX, $y, $usableW, $sz.Height + 1)), $sfCenter)
+            // 2. Title & Header Lines
+            string title = GetStr(ticket, "title");
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                SizeF sz = g.MeasureString(title, fontTitle, new SizeF(usableW, 1000f), sfCenter);
+                if (!measureOnly) g.DrawString(title, fontTitle, brush, new RectangleF(leftX, y, usableW, sz.Height + 1f), sfCenter);
+                y += sz.Height + 0.8f;
+            }
+
+            var headerLines = GetList(ticket, "headerLines");
+            if (headerLines != null)
+            {
+                foreach (var hlObj in headerLines)
+                {
+                    string hl = Convert.ToString(hlObj);
+                    if (string.IsNullOrWhiteSpace(hl)) continue;
+                    SizeF sz = g.MeasureString(hl, fontSubtitle, new SizeF(usableW, 1000f), sfCenter);
+                    if (!measureOnly) g.DrawString(hl, fontSubtitle, brush, new RectangleF(leftX, y, usableW, sz.Height + 1f), sfCenter);
+                    y += sz.Height + 0.5f;
                 }
-                $y += $sz.Height + 0.6
-            }
-        }
-
-        $y += 3.0
-        return $y
-    } finally {
-        $fontTitle.Dispose(); $fontSubtitle.Dispose(); $fontMeta.Dispose()
-        $fontBadgeSub.Dispose(); $fontBadge.Dispose(); $fontColHead.Dispose()
-        $fontProdName.Dispose(); $fontProdQty.Dispose(); $fontProdPrice.Dispose()
-        $fontNote.Dispose(); $fontTotal.Dispose(); $fontGrand.Dispose(); $fontFooter.Dispose()
-        $penSolid.Dispose(); $penThick.Dispose(); $penDash.Dispose()
-        $sfCenter.Dispose(); $sfLeft.Dispose(); $sfRight.Dispose()
-    }
-}
-
-function Invoke-SilentPrintTickets {
-    param(
-        [psobject]$Payload,
-        [string]$DefaultPrinterName,
-        [string]$RootPath,
-        [bool]$DryRun = $false
-    )
-
-    $preferred = if ($Payload.printerName) { [string]$Payload.printerName } else { $DefaultPrinterName }
-    $targetPrinter = Resolve-TargetPrinter -PreferredName $preferred
-    $tickets = @($Payload.tickets)
-    if ($tickets.Count -eq 0) {
-        return @{ ok = $false; error = "No tickets provided" }
-    }
-
-    $results = @()
-    foreach ($ticket in $tickets) {
-        $bmp = New-Object System.Drawing.Bitmap(1, 1)
-        $gMeasure = [System.Drawing.Graphics]::FromImage($bmp)
-        try {
-            $heightMm = Render-SikkiTicket -G $gMeasure -Ticket $ticket -MeasureOnly $true -RootPath $RootPath
-        } finally {
-            $gMeasure.Dispose()
-            $bmp.Dispose()
-        }
-
-        $paperHeightHundredths = [int][Math]::Max(150, [Math]::Ceiling(($heightMm + 3.0) / 25.4 * 100.0))
-
-        if ($DryRun) {
-            $results += @{ title = $ticket.title; heightMm = [Math]::Round($heightMm, 2); paperHeightHundredths = $paperHeightHundredths }
-            continue
-        }
-
-        $pd = New-Object System.Drawing.Printing.PrintDocument
-        $pd.PrinterSettings.PrinterName = $targetPrinter
-        if (-not $pd.PrinterSettings.IsValid) {
-            $pd.Dispose()
-            return @{ ok = $false; error = "Printer '$targetPrinter' is not valid or not installed" }
-        }
-
-        $pd.DocumentName = if ($ticket.title) { "Sikki - $($ticket.title)" } else { "Sikki Ticket" }
-        $pd.PrintController = New-Object System.Drawing.Printing.StandardPrintController
-        $pd.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins(0, 0, 0, 0)
-        $pd.DefaultPageSettings.PaperSize = New-Object System.Drawing.Printing.PaperSize("SikkiTicket", 283, $paperHeightHundredths)
-
-        $currentTicket = $ticket
-        $currentRoot = $RootPath
-        $handler = [System.Drawing.Printing.PrintPageEventHandler]{
-            param($sender, $e)
-            $null = Render-SikkiTicket -G $e.Graphics -Ticket $currentTicket -MeasureOnly $false -RootPath $currentRoot
-            $e.HasMorePages = $false
-        }
-        $pd.add_PrintPage($handler)
-        try {
-            $pd.Print()
-            $results += @{ title = $ticket.title; printed = $true; heightMm = [Math]::Round($heightMm, 2) }
-        } finally {
-            $pd.remove_PrintPage($handler)
-            $pd.Dispose()
-        }
-    }
-
-    return @{ ok = $true; printer = $targetPrinter; count = $tickets.Count; dryRun = $DryRun; results = $results }
-}
-
-function Send-HttpResponse {
-    param(
-        [System.IO.Stream]$Stream,
-        [int]$StatusCode,
-        [string]$StatusText,
-        [string]$ContentType,
-        [byte[]]$BodyBytes
-    )
-    $len = if ($BodyBytes) { $BodyBytes.Length } else { 0 }
-    $headers = "HTTP/1.1 $StatusCode $StatusText`r`n" +
-               "Content-Type: $ContentType`r`n" +
-               "Content-Length: $len`r`n" +
-               "Access-Control-Allow-Origin: *`r`n" +
-               "Access-Control-Allow-Methods: GET, POST, OPTIONS`r`n" +
-               "Access-Control-Allow-Headers: Content-Type`r`n" +
-               "Access-Control-Allow-Private-Network: true`r`n" +
-               "Cache-Control: no-store`r`n" +
-               "Connection: close`r`n`r`n"
-    $headBytes = [System.Text.Encoding]::ASCII.GetBytes($headers)
-    $Stream.Write($headBytes, 0, $headBytes.Length)
-    if ($BodyBytes -and $len -gt 0) {
-        $Stream.Write($BodyBytes, 0, $len)
-    }
-    $Stream.Flush()
-}
-
-function Send-JsonResponse {
-    param([System.IO.Stream]$Stream, [int]$StatusCode, [string]$StatusText, $Data)
-    $json = $Data | ConvertTo-Json -Depth 10 -Compress
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
-    Send-HttpResponse -Stream $Stream -StatusCode $StatusCode -StatusText $StatusText -ContentType "application/json; charset=utf-8" -BodyBytes $bytes
-}
-
-function Read-HttpRequest {
-    param([System.IO.Stream]$Stream)
-    $Stream.ReadTimeout = 3000
-    $ms = New-Object System.IO.MemoryStream
-    $buf = New-Object byte[] 8192
-    $headerEndIndex = -1
-
-    while ($true) {
-        $read = $Stream.Read($buf, 0, $buf.Length)
-        if ($read -le 0) { break }
-        $ms.Write($buf, 0, $read)
-        $arr = $ms.ToArray()
-        for ($i = 0; $i -le ($arr.Length - 4); $i++) {
-            if ($arr[$i] -eq 13 -and $arr[$i+1] -eq 10 -and $arr[$i+2] -eq 13 -and $arr[$i+3] -eq 10) {
-                $headerEndIndex = $i
-                break
-            }
-        }
-        if ($headerEndIndex -ge 0) { break }
-        if ($ms.Length -gt 65536) { break }
-    }
-
-    if ($headerEndIndex -lt 0) { return $null }
-
-    $allBytes = $ms.ToArray()
-    $headerText = [System.Text.Encoding]::ASCII.GetString($allBytes, 0, $headerEndIndex)
-    $headerLines = $headerText -split "`r`n"
-    if ($headerLines.Count -eq 0) { return $null }
-
-    $reqParts = $headerLines[0].Split(" ")
-    if ($reqParts.Count -lt 2) { return $null }
-
-    $method = $reqParts[0].ToUpper()
-    $rawUrl = $reqParts[1]
-
-    $contentLength = 0
-    foreach ($line in $headerLines[1..($headerLines.Count - 1)]) {
-        if ($line -match "^Content-Length:\s*(\d+)") {
-            $contentLength = [int]$matches[1]
-        }
-    }
-
-    $bodyStart = $headerEndIndex + 4
-    $bodyStream = New-Object System.IO.MemoryStream
-    if ($allBytes.Length -gt $bodyStart) {
-        $bodyStream.Write($allBytes, $bodyStart, $allBytes.Length - $bodyStart)
-    }
-
-    while ($bodyStream.Length -lt $contentLength) {
-        $remaining = $contentLength - [int]$bodyStream.Length
-        $toRead = [Math]::Min($buf.Length, $remaining)
-        $read = $Stream.Read($buf, 0, $toRead)
-        if ($read -le 0) { break }
-        $bodyStream.Write($buf, 0, $read)
-    }
-
-    $bodyText = ""
-    if ($contentLength -gt 0 -and $bodyStream.Length -gt 0) {
-        $bodyBytes = $bodyStream.ToArray()
-        $take = [Math]::Min($contentLength, $bodyBytes.Length)
-        $bodyText = [System.Text.Encoding]::UTF8.GetString($bodyBytes, 0, $take)
-    }
-
-    return @{
-        Method = $method
-        RawUrl = $rawUrl
-        Body   = $bodyText
-    }
-}
-
-$endpoint = [System.Net.IPAddress]::Any
-$listener = New-Object System.Net.Sockets.TcpListener($endpoint, $Port)
-$listener.Start()
-
-$resolvedPrinter = Resolve-TargetPrinter -PreferredName $PrinterName
-Write-Output "SERVER_READY: http://192.168.1.8:$Port | PRINTER: $resolvedPrinter"
-
-try {
-    while ($true) {
-        $client = $listener.AcceptTcpClient()
-        try {
-            $stream = $client.GetStream()
-            $req = Read-HttpRequest -Stream $stream
-            if (-not $req) { continue }
-
-            $urlParts = $req.RawUrl.Split("?")
-            $path = $urlParts[0]
-            $query = if ($urlParts.Count -gt 1) { $urlParts[1] } else { "" }
-
-            if ($req.Method -eq "OPTIONS") {
-                Send-HttpResponse -Stream $stream -StatusCode 204 -StatusText "No Content" -ContentType "text/plain" -BodyBytes $null
-                continue
             }
 
-            if ($path -eq "/api/printer-status" -and $req.Method -eq "GET") {
-                $printersList = @([System.Drawing.Printing.PrinterSettings]::InstalledPrinters)
-                $active = Resolve-TargetPrinter -PreferredName $PrinterName
-                Send-JsonResponse -Stream $stream -StatusCode 200 -StatusText "OK" -Data @{
-                    ok = $true
-                    activePrinter = $active
-                    installedPrinters = $printersList
+            y += 1.0f;
+            if (!measureOnly) g.DrawLine(penThick, leftX, y, rightX, y);
+            y += 1.8f;
+
+            // 3. Badge Box
+            string badgeBox = GetStr(ticket, "badgeBox");
+            if (!string.IsNullOrWhiteSpace(badgeBox))
+            {
+                float boxStartY = y;
+                float innerY = y + 1.2f;
+                string badgeSub = GetStr(ticket, "badgeSubtitle");
+                if (!string.IsNullOrWhiteSpace(badgeSub))
+                {
+                    SizeF szSub = g.MeasureString(badgeSub, fontBadgeSub, new SizeF(usableW - 4f, 1000f), sfCenter);
+                    if (!measureOnly) g.DrawString(badgeSub, fontBadgeSub, brush, new RectangleF(leftX + 2f, innerY, usableW - 4f, szSub.Height + 1f), sfCenter);
+                    innerY += szSub.Height + 0.4f;
                 }
-                continue
+                SizeF szB = g.MeasureString(badgeBox, fontBadge, new SizeF(usableW - 4f, 1000f), sfCenter);
+                if (!measureOnly) g.DrawString(badgeBox, fontBadge, brush, new RectangleF(leftX + 2f, innerY, usableW - 4f, szB.Height + 1f), sfCenter);
+                innerY += szB.Height + 1.2f;
+                if (!measureOnly) g.DrawRectangle(penThick, leftX, boxStartY, usableW, innerY - boxStartY);
+                y = innerY + 2.0f;
             }
 
-            if ($path -eq "/api/print" -and $req.Method -eq "POST") {
-                try {
-                    $payload = $req.Body | ConvertFrom-Json
-                    $isDryRun = ($query -match "dryRun=true")
-                    $printRes = Invoke-SilentPrintTickets -Payload $payload -DefaultPrinterName $PrinterName -RootPath $root -DryRun:$isDryRun
-                    $code = if ($printRes.ok) { 200 } else { 500 }
-                    $txt  = if ($printRes.ok) { "OK" } else { "Internal Server Error" }
-                    Send-JsonResponse -Stream $stream -StatusCode $code -StatusText $txt -Data $printRes
-                } catch {
-                    Send-JsonResponse -Stream $stream -StatusCode 500 -StatusText "Internal Server Error" -Data @{
-                        ok = $false
-                        error = $_.Exception.Message
+            // 4. Metadata Lines
+            var metaLines = GetList(ticket, "metaLines");
+            if (metaLines != null)
+            {
+                foreach (var mlObj in metaLines)
+                {
+                    var ml = mlObj as Dictionary<string, object>;
+                    if (ml == null) continue;
+                    string banner = GetStr(ml, "banner");
+                    if (!string.IsNullOrWhiteSpace(banner))
+                    {
+                        SizeF szBan = g.MeasureString(banner, fontMeta, new SizeF(usableW, 1000f), sfCenter);
+                        if (!measureOnly)
+                        {
+                            g.DrawRectangle(penSolid, leftX, y, usableW, szBan.Height + 2f);
+                            g.DrawString(banner, fontMeta, brush, new RectangleF(leftX, y + 1f, usableW, szBan.Height + 1f), sfCenter);
+                        }
+                        y += szBan.Height + 3.0f;
+                    }
+                    else
+                    {
+                        y = DrawPairLine(g, brush, fontMeta, sfLeft, sfRight, leftX, usableW, y, GetStr(ml, "left"), GetStr(ml, "right"), measureOnly);
                     }
                 }
-                continue
+                y += 1.0f;
+                if (!measureOnly) g.DrawLine(penDash, leftX, y, rightX, y);
+                y += 1.8f;
             }
 
-            if ($path -eq "/" -or [string]::IsNullOrEmpty($path)) {
-                $path = "/index.html"
+            // 5. Section Header
+            string sectionHeader = GetStr(ticket, "sectionHeader");
+            if (!string.IsNullOrWhiteSpace(sectionHeader))
+            {
+                SizeF szSec = g.MeasureString(sectionHeader, fontColHead, new SizeF(usableW, 1000f), sfLeft);
+                if (!measureOnly) g.DrawString(sectionHeader, fontColHead, brush, new RectangleF(leftX, y, usableW, szSec.Height + 1f), sfLeft);
+                y += szSec.Height + 1.0f;
             }
 
-            $relPath = [System.Uri]::UnescapeDataString($path).TrimStart("/").Replace("/", "\")
-            $fullPath = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($root, $relPath))
-            $rootFull = [System.IO.Path]::GetFullPath($root)
-
-            if ($fullPath.StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase) -and [System.IO.File]::Exists($fullPath)) {
-                $ext = [System.IO.Path]::GetExtension($fullPath).ToLower()
-                $ct = if ($mimeTypes.ContainsKey($ext)) { $mimeTypes[$ext] } else { "application/octet-stream" }
-                $content = [System.IO.File]::ReadAllBytes($fullPath)
-                Send-HttpResponse -Stream $stream -StatusCode 200 -StatusText "OK" -ContentType $ct -BodyBytes $content
-            } else {
-                $nf = [System.Text.Encoding]::UTF8.GetBytes("Not Found")
-                Send-HttpResponse -Stream $stream -StatusCode 404 -StatusText "Not Found" -ContentType "text/plain; charset=utf-8" -BodyBytes $nf
+            // 6. Columns Header
+            var columns = GetList(ticket, "columns");
+            bool hasPriceCol = false;
+            if (columns != null && columns.Count >= 3)
+            {
+                hasPriceCol = true;
+                float qtyW = 11.0f, priceW = 20.5f, descW = usableW - qtyW - priceW - 2.0f;
+                SizeF szC = g.MeasureString("CANT", fontColHead);
+                if (!measureOnly)
+                {
+                    g.DrawString(Convert.ToString(columns[0]), fontColHead, brush, new RectangleF(leftX, y, qtyW, szC.Height + 1f), sfLeft);
+                    g.DrawString(Convert.ToString(columns[1]), fontColHead, brush, new RectangleF(leftX + qtyW + 1f, y, descW, szC.Height + 1f), sfLeft);
+                    g.DrawString(Convert.ToString(columns[2]), fontColHead, brush, new RectangleF(rightX - priceW, y, priceW, szC.Height + 1f), sfRight);
+                }
+                y += szC.Height + 0.8f;
+                if (!measureOnly) g.DrawLine(penSolid, leftX, y, rightX, y);
+                y += 1.5f;
             }
-        } catch {
-            # Ignore client socket errors
-        } finally {
-            $client.Close()
+            else if (columns != null && columns.Count == 2)
+            {
+                float qtyW = 13.0f, descW = usableW - qtyW - 1.5f;
+                SizeF szC = g.MeasureString("CANT", fontColHead);
+                if (!measureOnly)
+                {
+                    g.DrawString(Convert.ToString(columns[0]), fontColHead, brush, new RectangleF(leftX, y, qtyW, szC.Height + 1f), sfLeft);
+                    g.DrawString(Convert.ToString(columns[1]), fontColHead, brush, new RectangleF(leftX + qtyW + 1.5f, y, descW, szC.Height + 1f), sfLeft);
+                }
+                y += szC.Height + 0.8f;
+                if (!measureOnly) g.DrawLine(penSolid, leftX, y, rightX, y);
+                y += 1.5f;
+            }
+
+            // 7. Items (Larger Bold Font for Products!)
+            var items = GetList(ticket, "items");
+            if (items != null)
+            {
+                foreach (var itObj in items)
+                {
+                    var it = itObj as Dictionary<string, object>;
+                    if (it == null) continue;
+                    string qtyStr = GetStr(it, "qty");
+                    string nameStr = GetStr(it, "name").ToUpperInvariant();
+                    string priceStr = GetStr(it, "price");
+                    string notesStr = GetStr(it, "notes");
+
+                    if (hasPriceCol || !string.IsNullOrWhiteSpace(priceStr))
+                    {
+                        float qtyW = 11.0f, priceW = 20.5f, descW = usableW - qtyW - priceW - 2.0f;
+                        SizeF szQ = g.MeasureString(qtyStr, fontProdQty, new SizeF(qtyW, 1000f), sfLeft);
+                        SizeF szN = g.MeasureString(nameStr, fontProdName, new SizeF(descW, 1000f), sfLeft);
+                        SizeF szP = g.MeasureString(priceStr, fontProdPrice, new SizeF(priceW, 1000f), sfRight);
+                        float rowH = Math.Max(szQ.Height, Math.Max(szN.Height, szP.Height));
+
+                        if (!measureOnly)
+                        {
+                            g.DrawString(qtyStr, fontProdQty, brush, new RectangleF(leftX, y, qtyW, rowH + 1f), sfLeft);
+                            g.DrawString(nameStr, fontProdName, brush, new RectangleF(leftX + qtyW + 1f, y, descW, rowH + 1f), sfLeft);
+                            g.DrawString(priceStr, fontProdPrice, brush, new RectangleF(rightX - priceW, y, priceW, rowH + 1f), sfRight);
+                        }
+                        y += rowH + 1.1f;
+                    }
+                    else
+                    {
+                        float qtyW = 13.0f, descW = usableW - qtyW - 1.5f;
+                        SizeF szQ = g.MeasureString(qtyStr, fontProdQty, new SizeF(qtyW, 1000f), sfLeft);
+                        SizeF szN = g.MeasureString(nameStr, fontProdName, new SizeF(descW, 1000f), sfLeft);
+                        float rowH = Math.Max(szQ.Height, szN.Height);
+
+                        if (!measureOnly)
+                        {
+                            g.DrawString(qtyStr, fontProdQty, brush, new RectangleF(leftX, y, qtyW, rowH + 1f), sfLeft);
+                            g.DrawString(nameStr, fontProdName, brush, new RectangleF(leftX + qtyW + 1.5f, y, descW, rowH + 1f), sfLeft);
+                        }
+                        y += rowH + 1.1f;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(notesStr))
+                    {
+                        string fullNote = ">>> NOTA: " + notesStr;
+                        float noteX = leftX + 5.0f, noteW = usableW - 5.0f;
+                        SizeF szNote = g.MeasureString(fullNote, fontNote, new SizeF(noteW, 1000f), sfLeft);
+                        if (!measureOnly) g.DrawString(fullNote, fontNote, brush, new RectangleF(noteX, y, noteW, szNote.Height + 1f), sfLeft);
+                        y += szNote.Height + 0.8f;
+                    }
+                }
+                y += 0.8f;
+                if (!measureOnly) g.DrawLine(penDash, leftX, y, rightX, y);
+                y += 1.8f;
+            }
+
+            // 8. Totals
+            var totals = GetList(ticket, "totals");
+            if (totals != null)
+            {
+                foreach (var totObj in totals)
+                {
+                    var tot = totObj as Dictionary<string, object>;
+                    if (tot == null) continue;
+                    bool isGrand = GetBool(tot, "highlight", false);
+                    Font f = isGrand ? fontGrand : fontTotal;
+                    if (isGrand)
+                    {
+                        y += 0.6f;
+                        if (!measureOnly) g.DrawLine(penThick, leftX, y, rightX, y);
+                        y += 1.2f;
+                    }
+                    y = DrawPairLine(g, brush, f, sfLeft, sfRight, leftX, usableW, y, GetStr(tot, "label"), GetStr(tot, "value"), measureOnly) + 0.2f;
+                }
+                y += 1.0f;
+            }
+
+            // 9. Extra Lines
+            var extraLines = GetList(ticket, "extraLines");
+            if (extraLines != null && extraLines.Count > 0)
+            {
+                if (!measureOnly) g.DrawLine(penDash, leftX, y, rightX, y);
+                y += 1.8f;
+                foreach (var elObj in extraLines)
+                {
+                    var el = elObj as Dictionary<string, object>;
+                    if (el == null) continue;
+                    string centerText = GetStr(el, "center");
+                    if (!string.IsNullOrWhiteSpace(centerText))
+                    {
+                        SizeF sz = g.MeasureString(centerText, fontMeta, new SizeF(usableW, 1000f), sfCenter);
+                        if (!measureOnly) g.DrawString(centerText, fontMeta, brush, new RectangleF(leftX, y, usableW, sz.Height + 1f), sfCenter);
+                        y += sz.Height + 0.6f;
+                    }
+                    else
+                    {
+                        y = DrawPairLine(g, brush, fontMeta, sfLeft, sfRight, leftX, usableW, y, GetStr(el, "left"), GetStr(el, "right"), measureOnly);
+                    }
+                }
+                y += 1.0f;
+            }
+
+            // 10. Footer Lines
+            var footerLines = GetList(ticket, "footerLines");
+            if (footerLines != null && footerLines.Count > 0)
+            {
+                if (!measureOnly) g.DrawLine(penDash, leftX, y, rightX, y);
+                y += 1.8f;
+                foreach (var flObj in footerLines)
+                {
+                    string fl = Convert.ToString(flObj);
+                    if (string.IsNullOrWhiteSpace(fl)) continue;
+                    SizeF sz = g.MeasureString(fl, fontFooter, new SizeF(usableW, 1000f), sfCenter);
+                    if (!measureOnly) g.DrawString(fl, fontFooter, brush, new RectangleF(leftX, y, usableW, sz.Height + 1f), sfCenter);
+                    y += sz.Height + 0.6f;
+                }
+            }
+
+            y += 3.0f;
+            return y;
         }
     }
-} finally {
-    $listener.Stop()
+
+    private static float DrawPairLine(Graphics g, Brush brush, Font font, StringFormat sfLeft, StringFormat sfRight, float leftX, float usableW, float y, string leftText, string rightText, bool measureOnly)
+    {
+        if (string.IsNullOrWhiteSpace(leftText) && string.IsNullOrWhiteSpace(rightText)) return y;
+        if (string.IsNullOrWhiteSpace(rightText))
+        {
+            SizeF sz = g.MeasureString(leftText, font, new SizeF(usableW, 1000f), sfLeft);
+            if (!measureOnly) g.DrawString(leftText, font, brush, new RectangleF(leftX, y, usableW, sz.Height + 1f), sfLeft);
+            return y + sz.Height + 0.6f;
+        }
+        SizeF szR = g.MeasureString(rightText, font, new SizeF(usableW, 1000f), sfRight);
+        float leftMaxW = Math.Max(20.0f, usableW - szR.Width - 2.0f);
+        SizeF szL = g.MeasureString(leftText, font, new SizeF(leftMaxW, 1000f), sfLeft);
+        float rowH = Math.Max(szL.Height, szR.Height);
+        if (!measureOnly)
+        {
+            g.DrawString(leftText, font, brush, new RectangleF(leftX, y, leftMaxW, rowH + 1f), sfLeft);
+            g.DrawString(rightText, font, brush, new RectangleF(leftX, y, usableW, rowH + 1f), sfRight);
+        }
+        return y + rowH + 0.6f;
+    }
+
+    private static string GetStr(Dictionary<string, object> dict, string key)
+    {
+        if (dict == null || !dict.ContainsKey(key) || dict[key] == null) return "";
+        return Convert.ToString(dict[key]);
+    }
+
+    private static bool GetBool(Dictionary<string, object> dict, string key, bool defVal)
+    {
+        if (dict == null || !dict.ContainsKey(key) || dict[key] == null) return defVal;
+        try { return Convert.ToBoolean(dict[key]); } catch { return defVal; }
+    }
+
+    private static IList GetList(Dictionary<string, object> dict, string key)
+    {
+        if (dict == null || !dict.ContainsKey(key)) return null;
+        return dict[key] as IList;
+    }
 }
+'@
+
+Add-Type -ReferencedAssemblies @("System.Drawing", "System.Web.Extensions") -TypeDefinition $csharpSource
+
+$server = New-Object SikkiServer($root, $Port, $PrinterName)
+$server.Start()

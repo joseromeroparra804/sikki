@@ -1376,6 +1376,9 @@ class SikiDatabase {
   save(key, data) {
     try {
       localStorage.setItem(key, JSON.stringify(data));
+      if (window.sikkiSync) {
+        window.sikkiSync.pushKey(key, data);
+      }
       return true;
     } catch (e) {
       console.error(`Error saving key: ${key}`, e);
@@ -2341,21 +2344,48 @@ class SikiDatabase {
 
   saveTableTab(tableName, tabData) {
     const tabs = this.getOpenTabs();
-    tabs[tableName] = {
+    const entry = {
       ...tabData,
       updatedAt: new Date().toISOString()
     };
-    this.saveOpenTabs(tabs);
-    this.setTableStatus(tableName, 'Ocupada');
+    tabs[tableName] = entry;
+    const targetStatus = (tabData && tabData.status === 'Cobrada') ? 'Cobrada' : 'Ocupada';
+
+    if (window.sikkiSync) {
+      window.sikkiSync.suppressKeySync = true;
+      try {
+        this.saveOpenTabs(tabs);
+        this.setTableStatus(tableName, targetStatus);
+      } finally {
+        window.sikkiSync.suppressKeySync = false;
+      }
+      window.sikkiSync.pushTableTab('save', tableName, entry, targetStatus);
+    } else {
+      this.saveOpenTabs(tabs);
+      this.setTableStatus(tableName, targetStatus);
+    }
   }
 
   deleteOpenTab(tableName) {
     const tabs = this.getOpenTabs();
-    if (tabs[tableName]) {
+    const existed = Boolean(tabs[tableName]);
+    if (existed) {
       delete tabs[tableName];
-      this.saveOpenTabs(tabs);
     }
-    this.setTableStatus(tableName, 'Libre');
+
+    if (window.sikkiSync) {
+      window.sikkiSync.suppressKeySync = true;
+      try {
+        if (existed) this.saveOpenTabs(tabs);
+        this.setTableStatus(tableName, 'Libre');
+      } finally {
+        window.sikkiSync.suppressKeySync = false;
+      }
+      window.sikkiSync.pushTableTab('delete', tableName, null, 'Libre');
+    } else {
+      if (existed) this.saveOpenTabs(tabs);
+      this.setTableStatus(tableName, 'Libre');
+    }
   }
 
   setTableStatus(tableName, status) {

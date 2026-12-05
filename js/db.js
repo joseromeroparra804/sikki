@@ -193,6 +193,7 @@ const SEED_CATEGORIES = [
   { id: 'cat_hamburguesas', name: 'Hamburguesas', icon: 'sandwich', color: 'orange', subtitle: 'Panes 100% brioche' },
   { id: 'cat_perros', name: 'Perros Calientes', icon: 'flame', color: 'amber', subtitle: 'Con papitas fritas' },
   { id: 'cat_areponas', name: 'Areponas Sikki', icon: 'layers', color: 'amber', subtitle: 'Arma tu arepa a tu gusto' },
+  { id: 'cat_adicionales', name: 'Adicionales', icon: 'plus-circle', color: 'amber', subtitle: 'Agrega lo que más te gusta' },
   { id: 'cat_cocteleria', name: 'Coctelería', icon: 'glass-water', color: 'crimson', subtitle: 'Clásicos para la noche' },
   { id: 'cat_cervezas', name: 'Cervezas', icon: 'beer', color: 'amber', subtitle: 'Cervezas frías' },
   { id: 'cat_limonadas', name: 'Limonadas & Sodas', icon: 'sparkles', color: 'sage', subtitle: 'Frapeadas & Refrescantes' },
@@ -1165,6 +1166,92 @@ const SEED_PRODUCTS = [
     image: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=500&q=80',
     ingredients: [],
     active: true
+  },
+
+  // --- 13. ADICIONALES (Agrega lo que más te gusta) ---
+  {
+    id: 'prod_adi_1',
+    name: 'Adicional Papas Fritas',
+    categoryId: 'cat_adicionales',
+    price: 5000,
+    cost: 2000,
+    trackStockDirectly: false,
+    stock: 0,
+    minStock: 0,
+    description: 'Porción adicional de papas fritas crocantes.',
+    image: 'https://images.unsplash.com/photo-1576107232684-1279f3908594?auto=format&fit=crop&w=500&q=80',
+    ingredients: [],
+    active: true
+  },
+  {
+    id: 'prod_adi_2',
+    name: 'Adicional Tocineta',
+    categoryId: 'cat_adicionales',
+    price: 4000,
+    cost: 1600,
+    trackStockDirectly: false,
+    stock: 0,
+    minStock: 0,
+    description: 'Porción adicional de tocineta ahumada crocante.',
+    image: 'https://images.unsplash.com/photo-1528607929212-2636ec44253e?auto=format&fit=crop&w=500&q=80',
+    ingredients: [],
+    active: true
+  },
+  {
+    id: 'prod_adi_3',
+    name: 'Adicional Carne Hamburguesa',
+    categoryId: 'cat_adicionales',
+    price: 7000,
+    cost: 2800,
+    trackStockDirectly: false,
+    stock: 0,
+    minStock: 0,
+    description: 'Porción adicional de carne angus beef a la parrilla.',
+    image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=500&q=80',
+    ingredients: [],
+    active: true
+  },
+  {
+    id: 'prod_adi_4',
+    name: 'Adicional Pollo',
+    categoryId: 'cat_adicionales',
+    price: 7000,
+    cost: 2800,
+    trackStockDirectly: false,
+    stock: 0,
+    minStock: 0,
+    description: 'Porción adicional de pollo a la parrilla / desmechado.',
+    image: 'https://images.unsplash.com/photo-1532550907401-a500c9a57435?auto=format&fit=crop&w=500&q=80',
+    ingredients: [],
+    active: true
+  },
+  {
+    id: 'prod_adi_5',
+    name: 'Adicional Queso Asado',
+    categoryId: 'cat_adicionales',
+    price: 4000,
+    cost: 1600,
+    trackStockDirectly: false,
+    stock: 0,
+    minStock: 0,
+    description: 'Porción adicional de queso costeño asado a la brasa.',
+    image: 'https://images.unsplash.com/photo-1486297678162-eb2a19b0a32d?auto=format&fit=crop&w=500&q=80',
+    ingredients: [],
+    active: true
+  },
+  {
+    id: 'prod_adi_6',
+    name: 'Adicional Gratinado con Maíz',
+    categoryId: 'cat_adicionales',
+    price: 7000,
+    cost: 2800,
+    trackStockDirectly: false,
+    stock: 0,
+    minStock: 0,
+    description: 'Adición de queso fundido gratinado con maicitos dulces.',
+    image: 'https://images.unsplash.com/photo-1541592106381-b31e9677c0e5?auto=format&fit=crop&w=500&q=80',
+    ingredients: [],
+    active: true
   }
 ];
 
@@ -1421,6 +1508,30 @@ class SikiDatabase {
       });
       if (prodsChanged) this.save(SIKI_STORAGE_KEYS.PRODUCTS, existingProds);
       localStorage.setItem('siki_menu_burgers_dogs_v1', 'true');
+    }
+
+    // Merge Adicionales into existing menu without overwriting user edits
+    if (!localStorage.getItem('siki_menu_adicionales_v1')) {
+      const existingCats = this.get(SIKI_STORAGE_KEYS.CATEGORIES, []);
+      const adiCat = SEED_CATEGORIES.find(c => c.id === 'cat_adicionales');
+      if (adiCat && !existingCats.some(ec => ec.id === adiCat.id)) {
+        const arepIdx = existingCats.findIndex(ec => ec.id === 'cat_areponas');
+        if (arepIdx !== -1) existingCats.splice(arepIdx + 1, 0, adiCat);
+        else existingCats.push(adiCat);
+        this.save(SIKI_STORAGE_KEYS.CATEGORIES, existingCats);
+      }
+
+      const existingProds = this.get(SIKI_STORAGE_KEYS.PRODUCTS, []);
+      const newProds = SEED_PRODUCTS.filter(p => p.id.startsWith('prod_adi_'));
+      let prodsChanged = false;
+      newProds.forEach(np => {
+        if (!existingProds.some(ep => ep.id === np.id || ep.name.toLowerCase() === np.name.toLowerCase())) {
+          existingProds.push(np);
+          prodsChanged = true;
+        }
+      });
+      if (prodsChanged) this.save(SIKI_STORAGE_KEYS.PRODUCTS, existingProds);
+      localStorage.setItem('siki_menu_adicionales_v1', 'true');
     }
 
     if (!localStorage.getItem(SIKI_STORAGE_KEYS.TABLES)) {

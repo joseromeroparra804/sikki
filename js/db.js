@@ -190,6 +190,8 @@ const SEED_CATEGORIES = [
   { id: 'cat_compartir', name: 'Para Compartir', icon: 'users', color: 'crimson', subtitle: 'Hecho para el centro de la mesa' },
   { id: 'cat_cortes', name: 'Corte de la Casa', icon: 'award', color: 'amber', subtitle: 'Selección especial del fuego' },
   { id: 'cat_calle', name: 'Calle & Antojo', icon: 'sandwich', color: 'orange', subtitle: 'Fast food con alma de parrilla' },
+  { id: 'cat_hamburguesas', name: 'Hamburguesas', icon: 'sandwich', color: 'orange', subtitle: 'Panes 100% brioche' },
+  { id: 'cat_perros', name: 'Perros Calientes', icon: 'flame', color: 'amber', subtitle: 'Con papitas fritas' },
   { id: 'cat_areponas', name: 'Areponas Sikki', icon: 'layers', color: 'amber', subtitle: 'Arma tu arepa a tu gusto' },
   { id: 'cat_cocteleria', name: 'Coctelería', icon: 'glass-water', color: 'crimson', subtitle: 'Clásicos para la noche' },
   { id: 'cat_cervezas', name: 'Cervezas', icon: 'beer', color: 'amber', subtitle: 'Cervezas frías' },
@@ -471,6 +473,122 @@ const SEED_PRODUCTS = [
     minStock: 0,
     description: 'Bollo + 2 proteínas + salchicha ranchera + choributi coronado con tocineta y chimichurri.',
     image: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=500&q=80',
+    ingredients: [],
+    active: true
+  },
+
+  // --- 5B. HAMBURGUESAS (Panes 100% brioche) ---
+  {
+    id: 'prod_ham_1',
+    name: 'Hamburguesa La Cochy',
+    categoryId: 'cat_hamburguesas',
+    price: 20000,
+    cost: 8000,
+    trackStockDirectly: false,
+    stock: 0,
+    minStock: 0,
+    description: 'Panes 100% brioche. La bebé de la casa; 120g angus beef, cheddar, tocineta, cebolla caramelizada, pepinillos.',
+    image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=500&q=80',
+    ingredients: [],
+    active: true
+  },
+  {
+    id: 'prod_ham_2',
+    name: 'Hamburguesa La Gaucha',
+    categoryId: 'cat_hamburguesas',
+    price: 25000,
+    cost: 10000,
+    trackStockDirectly: false,
+    stock: 0,
+    minStock: 0,
+    description: 'Panes 100% brioche. 120g angus beef, queso gouda, chorizo santarosano, tocineta, chimichurri y salsa.',
+    image: 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=500&q=80',
+    ingredients: [],
+    active: true
+  },
+  {
+    id: 'prod_ham_3',
+    name: 'Hamburguesa La Bacanita',
+    categoryId: 'cat_hamburguesas',
+    price: 26000,
+    cost: 10500,
+    trackStockDirectly: false,
+    stock: 0,
+    minStock: 0,
+    description: 'Panes 100% brioche. 150g angus beef, doble cheddar, doble tocineta, queso costeño asado bañado en miel picante.',
+    image: 'https://images.unsplash.com/photo-1553979459-d2229ba7433b?auto=format&fit=crop&w=500&q=80',
+    ingredients: [],
+    active: true
+  },
+  {
+    id: 'prod_ham_4',
+    name: 'Hamburguesa Jalapeño Jack',
+    categoryId: 'cat_hamburguesas',
+    price: 32000,
+    cost: 13000,
+    trackStockDirectly: false,
+    stock: 0,
+    minStock: 0,
+    description: 'Panes 100% brioche. Doble carne angus beef, doble queso pepper jack, jalapeños, pepinillos, cebolla crispy, tocineta, queso crema.',
+    image: 'https://images.unsplash.com/photo-1586190848861-99aa4a171e90?auto=format&fit=crop&w=500&q=80',
+    ingredients: [],
+    active: true
+  },
+
+  // --- 5C. PERROS CALIENTES (Con papitas fritas) ---
+  {
+    id: 'prod_per_1',
+    name: 'Perro Americano',
+    categoryId: 'cat_perros',
+    price: 12000,
+    cost: 4800,
+    trackStockDirectly: false,
+    stock: 0,
+    minStock: 0,
+    description: 'Con papitas fritas. Salchicha americana, cebolla, queso, ripio y salsas.',
+    image: 'https://images.unsplash.com/photo-1619740455993-9e612b1af08a?auto=format&fit=crop&w=500&q=80',
+    ingredients: [],
+    active: true
+  },
+  {
+    id: 'prod_per_2',
+    name: 'Perro New Yorkino',
+    categoryId: 'cat_perros',
+    price: 16000,
+    cost: 6400,
+    trackStockDirectly: false,
+    stock: 0,
+    minStock: 0,
+    description: 'Con papitas fritas. Salchicha americana, cebolla caramelizada, ripio, queso cheddar, tocineta, salsas.',
+    image: 'https://images.unsplash.com/photo-1627054248949-21f7b0df22bc?auto=format&fit=crop&w=500&q=80',
+    ingredients: [],
+    active: true
+  },
+  {
+    id: 'prod_per_3',
+    name: 'Perro El Coleto',
+    categoryId: 'cat_perros',
+    price: 22000,
+    cost: 8800,
+    trackStockDirectly: false,
+    stock: 0,
+    minStock: 0,
+    description: 'Con papitas fritas. Salchicha ranchera, pollo, cebolla, mix de queso costeño, ripio, maicitos, salsas.',
+    image: 'https://images.unsplash.com/photo-1612392062631-94dd858cba88?auto=format&fit=crop&w=500&q=80',
+    ingredients: [],
+    active: true
+  },
+  {
+    id: 'prod_per_4',
+    name: 'Perro El King',
+    categoryId: 'cat_perros',
+    price: 24000,
+    cost: 9600,
+    trackStockDirectly: false,
+    stock: 0,
+    minStock: 0,
+    description: 'Con papitas fritas. Salchicha Suiza, pollo, Cheddar, ripio, salsas, mix de tocineta, piña asada, queso costeño asado.',
+    image: 'https://images.unsplash.com/photo-1619740455993-9e612b1af08a?auto=format&fit=crop&w=500&q=80',
     ingredients: [],
     active: true
   },
@@ -1275,6 +1393,34 @@ class SikiDatabase {
       this.save(SIKI_STORAGE_KEYS.PRODUCTS, SEED_PRODUCTS);
       this.save(SIKI_STORAGE_KEYS.INGREDIENTS, SEED_INGREDIENTS);
       localStorage.setItem('siki_official_menu_v2', 'true');
+    }
+
+    // Merge Hamburguesas & Perros Calientes into existing menu without overwriting user edits
+    if (!localStorage.getItem('siki_menu_burgers_dogs_v1')) {
+      const existingCats = this.get(SIKI_STORAGE_KEYS.CATEGORIES, []);
+      const newCats = SEED_CATEGORIES.filter(c => c.id === 'cat_hamburguesas' || c.id === 'cat_perros');
+      let catsChanged = false;
+      newCats.forEach(nc => {
+        if (!existingCats.some(ec => ec.id === nc.id)) {
+          const calleIdx = existingCats.findIndex(ec => ec.id === 'cat_calle');
+          if (calleIdx !== -1) existingCats.splice(calleIdx + 1, 0, nc);
+          else existingCats.push(nc);
+          catsChanged = true;
+        }
+      });
+      if (catsChanged) this.save(SIKI_STORAGE_KEYS.CATEGORIES, existingCats);
+
+      const existingProds = this.get(SIKI_STORAGE_KEYS.PRODUCTS, []);
+      const newProds = SEED_PRODUCTS.filter(p => p.id.startsWith('prod_ham_') || p.id.startsWith('prod_per_'));
+      let prodsChanged = false;
+      newProds.forEach(np => {
+        if (!existingProds.some(ep => ep.id === np.id || ep.name.toLowerCase() === np.name.toLowerCase())) {
+          existingProds.push(np);
+          prodsChanged = true;
+        }
+      });
+      if (prodsChanged) this.save(SIKI_STORAGE_KEYS.PRODUCTS, existingProds);
+      localStorage.setItem('siki_menu_burgers_dogs_v1', 'true');
     }
 
     if (!localStorage.getItem(SIKI_STORAGE_KEYS.TABLES)) {

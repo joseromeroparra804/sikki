@@ -756,10 +756,9 @@ class SikiDeliveries {
       const cocinaItems = [];
       const barraItems = [];
 
+      const categories = window.db.getCategories();
       d.items.forEach(it => {
-        const prod = products.find(p => p.id === it.productId);
-        const isBar = prod && (prod.categoryId === 'cat_3' || prod.categoryId === 'cat_4');
-        if (isBar) {
+        if (window.db.isBarItem(it, products, categories)) {
           barraItems.push(it);
         } else {
           cocinaItems.push(it);

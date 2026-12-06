@@ -849,8 +849,7 @@ class SikiPOS {
     const item = this.cart[index];
     if (!item) return;
 
-    const product = window.db.getProducts().find(p => p.id === item.productId);
-    const isBar = product && (product.categoryId === 'cat_3' || product.categoryId === 'cat_4');
+    const isBar = window.db.isBarItem(item);
 
     const kitchenChips = ['🥩 Término Medio', '🔥 Bien Cocido', '🥩 Término 3/4', '🧅 Sin Cebolla', '🥣 Salsa Aparte', '🌶️ Picante Extra', '🍽️ Para Compartir', '🧂 Poca Sal'];
     const barChips = ['🧊 Poco Hielo', '🚫 Sin Hielo', '🍬 Sin Azúcar', '🍺 Michelada', '🥃 Doble Shot', '🥤 Vaso Aparte', '🍋 Limón Extra', '🌿 Hierbabuena Extra'];
@@ -1715,14 +1714,9 @@ class SikiPOS {
     this.currentComandaTab = target;
 
     const products = window.db.getProducts();
-    const cocinaItems = this.cart.filter(item => {
-      const p = products.find(prod => prod.id === item.productId);
-      return !p || (p.categoryId !== 'cat_3' && p.categoryId !== 'cat_4');
-    });
-    const barraItems = this.cart.filter(item => {
-      const p = products.find(prod => prod.id === item.productId);
-      return p && (p.categoryId === 'cat_3' || p.categoryId === 'cat_4');
-    });
+    const categories = window.db.getCategories();
+    const cocinaItems = this.cart.filter(item => !window.db.isBarItem(item, products, categories));
+    const barraItems = this.cart.filter(item => window.db.isBarItem(item, products, categories));
 
     const activeItems = target === 'kitchen' ? cocinaItems : target === 'bar' ? barraItems : this.cart;
 
@@ -3815,24 +3809,14 @@ class SikiPOS {
     const barraItems = [];
 
     (sale.items || []).forEach(item => {
-      const prod = products.find(p => p.id === item.productId || p.name === item.name);
-      let catId = prod ? prod.categoryId : null;
-      let cat = categories.find(c => c.id === catId);
-      let catName = cat ? cat.name.toLowerCase() : '';
-
-      if (catName.includes('bebida') || catName.includes('cóctel') || catName.includes('coctel') || catName.includes('cerveza') || catName.includes('trago') || catId === 'cat_4') {
+      if (window.db.isBarItem(item, products, categories)) {
         barraItems.push(item);
       } else {
         cocinaItems.push(item);
       }
     });
 
-    let activeItems = sale.items || [];
-    if (target === 'kitchen') {
-      activeItems = cocinaItems.length > 0 ? cocinaItems : sale.items;
-    } else if (target === 'bar') {
-      activeItems = barraItems.length > 0 ? barraItems : sale.items;
-    }
+    const activeItems = target === 'kitchen' ? cocinaItems : target === 'bar' ? barraItems : (sale.items || []);
 
     const formattedDate = new Date(sale.date).toLocaleDateString('es-CO');
     const formattedTime = new Date(sale.date).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });

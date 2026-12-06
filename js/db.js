@@ -1928,6 +1928,43 @@ class SikiDatabase {
     return this.saveCategories(categories);
   }
 
+  isBarCategory(catId, categories = null) {
+    if (!catId) return false;
+    const barIds = ['cat_cocteleria', 'cat_cervezas', 'cat_limonadas', 'cat_micheladas', 'cat_refrescos', 'cat_3', 'cat_4'];
+    if (barIds.includes(catId)) return true;
+
+    const cats = categories || this.getCategories();
+    const cat = cats.find(c => c.id === catId);
+    if (cat && cat.name) {
+      const n = cat.name.toLowerCase();
+      return (
+        n.includes('coctel') ||
+        n.includes('cóctel') ||
+        n.includes('cerveza') ||
+        n.includes('limonada') ||
+        n.includes('soda') ||
+        n.includes('michelada') ||
+        n.includes('refresco') ||
+        n.includes('bebida') ||
+        n.includes('trago') ||
+        n.includes('licor') ||
+        n.includes('bar')
+      );
+    }
+    return false;
+  }
+
+  isBarItem(item, products = null, categories = null) {
+    if (!item) return false;
+    const prods = products || this.getProducts();
+    const prod = prods.find(p =>
+      (item.productId && p.id === item.productId) ||
+      (item.name && p.name && p.name.toLowerCase() === String(item.name).toLowerCase())
+    );
+    const catId = (prod && prod.categoryId) || item.categoryId || null;
+    return this.isBarCategory(catId, categories);
+  }
+
   getIngredientCategories() {
     return INGREDIENT_CATEGORIES;
   }

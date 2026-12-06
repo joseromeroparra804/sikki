@@ -303,9 +303,9 @@ class SikiPrinter {
 
     const cocinaItems = [];
     const barraItems = [];
+    const categories = window.db ? window.db.getCategories() : [];
     (d.items || []).forEach(it => {
-      const prod = products.find(p => p.id === it.productId);
-      const isBar = prod && (prod.categoryId === 'cat_3' || prod.categoryId === 'cat_4');
+      const isBar = window.db && window.db.isBarItem ? window.db.isBarItem(it, products, categories) : false;
       if (isBar) barraItems.push(it);
       else cocinaItems.push(it);
     });

@@ -986,11 +986,11 @@ class SikiApp {
     let cocinaCount = 0;
     let barraCount = 0;
 
+    const categories = window.db.getCategories();
     todaySales.forEach(s => {
       if (s.items) {
         s.items.forEach(item => {
-          const prod = products.find(p => p.id === item.productId);
-          const isBar = prod && (prod.categoryId === 'cat_3' || prod.categoryId === 'cat_4');
+          const isBar = window.db.isBarItem(item, products, categories);
           if (isBar) {
             barraTotal += item.subtotal || 0;
             barraCount += item.quantity || 0;
